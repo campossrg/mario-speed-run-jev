@@ -87,6 +87,13 @@ impl Game {
         *self = Self::default();
     }
 
+    /// Distance to the first missing tile after the starting platform.
+    /// Returns None once the player reaches the gap or passes it.
+    pub fn distance_to_gap(&self) -> Option<i32> {
+        let first_gap_tile = PLATFORMS[0].right + 1;
+        (self.player_x < first_gap_tile).then_some(first_gap_tile - self.player_x)
+    }
+
     fn is_grounded(&self) -> bool {
         self.player_y == PLATFORM_Y && self.vertical_velocity == 0 && has_platform_at(self.player_x)
     }
@@ -229,10 +236,14 @@ mod tests {
             game.step(move_horizontally(Horizontal::MoveRight));
         }
         assert_eq!((game.player_x(), game.player_y()), (4, 0));
+        assert_eq!(game.distance_to_gap(), Some(1));
+        assert!(game.is_grounded());
 
         game.step(move_horizontally(Horizontal::MoveRight));
 
         assert_eq!((game.player_x(), game.player_y()), (5, -1));
+        assert_eq!(game.distance_to_gap(), None);
+        assert!(!game.is_grounded());
     }
 
     #[test]

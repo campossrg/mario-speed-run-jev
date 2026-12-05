@@ -26,6 +26,7 @@
         <select id="controller" disabled>
           <option value="manual">Manual</option>
           <option value="auto">Auto</option>
+          <option value="mock">Mock AI</option>
         </select>
       </label>
       <label>Speed
@@ -37,6 +38,10 @@
       </label>
     </div>
     <p id="status" role="status">Loading Rust game…</p>
+    <section id="decision-panel" hidden aria-label="Mock AI telemetry">
+      <label><input id="simulate-timeout" type="checkbox"> Simulate timeout</label>
+      <p>Decision: <output id="decision" aria-live="off">—</output></p>
+    </section>
   </main>
   <script type="module" src="./game.js"></script>
 </body>

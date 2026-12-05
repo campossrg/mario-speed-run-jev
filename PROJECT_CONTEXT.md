@@ -56,4 +56,4 @@ Jev mode only: browser --> application server --> TypeSafe Jev
 | 3 — Controller integration | Shared controller API, mock decisions, and telemetry | Simulate slow, malformed, and out-of-order replies; verify stale replies cannot affect a restarted run. |
 | 4 — Jev | Server adapter, step mode, and bounded live mode | Run a capped provider smoke test, then compare live speeds against scripted and step-mode results. |
 
-**Current milestone:** the Canvas/Wasm level supports Manual and scripted Auto play. See [README.md](README.md) for build commands. The scripted controller is an offline baseline for the later Jev integration.
+**Current milestone:** the Canvas/Wasm level supports Manual, scripted Auto, and offline Mock AI. The mock exercises step-mode waits, telemetry, timeouts, and cancellation before we add the real Jev adapter. See [README.md](README.md) for build and play instructions.

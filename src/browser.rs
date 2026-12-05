@@ -40,6 +40,14 @@ impl BrowserGame {
         self.0.player_y()
     }
 
+    pub fn is_grounded(&self) -> bool {
+        self.0.is_grounded()
+    }
+
+    pub fn distance_to_gap(&self) -> Option<i32> {
+        self.0.distance_to_gap()
+    }
+
     pub fn status(&self) -> RunStatus {
         self.0.status()
     }

@@ -1,6 +1,7 @@
 import init, {
   BrowserGame, Horizontal, RunStatus, finish_x, platform_bounds,
 } from "./pkg/game.js";
+import { requestMockDecision } from "./decisions.mjs";
 
 const canvas = document.querySelector("#level");
 const ctx = canvas.getContext("2d");
@@ -9,6 +10,9 @@ const restart = document.querySelector("#restart");
 const speed = document.querySelector("#speed");
 const controller = document.querySelector("#controller");
 const status = document.querySelector("#status");
+const decisionPanel = document.querySelector("#decision-panel");
+const decisionOutput = document.querySelector("#decision");
+const simulateTimeout = document.querySelector("#simulate-timeout");
 
 try {
   await init();
@@ -29,6 +33,7 @@ function startPage() {
   let jumpQueued = false;
   let elapsed = 0;
   let lastFrame;
+  let pendingDecision;
 
   function clearInput() {
     pressed.clear();
@@ -36,6 +41,11 @@ function startPage() {
   }
 
   function setMode(next) {
+    if (pendingDecision) {
+      pendingDecision.abort();
+      pendingDecision = undefined;
+      decisionOutput.textContent = "Decision canceled.";
+    }
     mode = next;
     clearInput();
     elapsed = 0;
@@ -58,6 +68,8 @@ function startPage() {
   function resetRun() {
     game.reset();
     setMode("ready");
+    decisionPanel.hidden = controller.value !== "mock";
+    decisionOutput.textContent = "—";
   }
   restart.addEventListener("click", resetRun);
   controller.addEventListener("change", resetRun);
@@ -91,9 +103,53 @@ function startPage() {
       game.step(direction, jumpQueued);
       jumpQueued = false;
     }
+    updateOutcome();
+  }
+
+  function updateOutcome() {
     const outcome = game.status();
     if (outcome === RunStatus.Won) setMode("won");
     if (outcome === RunStatus.Lost) setMode("lost");
+  }
+
+  async function stepWithMockDecision() {
+    const request = new AbortController();
+    pendingDecision = request;
+    elapsed = 0;
+    lastFrame = undefined;
+    const observation = {
+      x: game.player_x(),
+      y: game.player_y(),
+      grounded: game.is_grounded(),
+      distanceToGap: game.distance_to_gap() ?? null,
+    };
+    const started = performance.now();
+    decisionOutput.textContent = "Waiting for a decision…";
+
+    try {
+      const result = await requestMockDecision(observation, {
+        signal: request.signal,
+        latencyMs: simulateTimeout.checked ? 1000 : 90,
+      });
+      // A reset or pause invalidates work started for the previous state.
+      if (pendingDecision !== request) return;
+      pendingDecision = undefined;
+      const latency = Math.round(performance.now() - started);
+      if (result.kind === "timeout") {
+        setMode("paused");
+        decisionOutput.textContent = `Timed out after ${latency} ms. No action applied.`;
+        return;
+      }
+      game.step(Horizontal.MoveRight, result.action === "jump_right");
+      decisionOutput.textContent = `${result.action} (${latency} ms)`;
+      updateOutcome();
+    } catch (error) {
+      if (request.signal.aborted) return;
+      pendingDecision = undefined;
+      setMode("paused");
+      decisionOutput.textContent = "Decision failed. No action applied.";
+      console.error(error);
+    }
   }
 
   function draw() {
@@ -119,11 +175,15 @@ function startPage() {
   }
 
   function frame(now) {
-    if (mode === "running") {
+    if (mode === "running" && !pendingDecision) {
       elapsed += Math.min(now - (lastFrame ?? now), 100) * Number(speed.value);
       lastFrame = now;
       while (mode === "running" && elapsed >= tickMs) {
         elapsed -= tickMs;
+        if (controller.value === "mock") {
+          void stepWithMockDecision();
+          break;
+        }
         step();
       }
     }
