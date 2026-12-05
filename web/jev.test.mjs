@@ -91,7 +91,10 @@ test("returns a timeout when the provider misses its deadline", async t => {
   assert.deepEqual(await result.json(), { error: "timeout" });
 });
 
-const approach = { x: 1, y: 0, grounded: true, distanceToGap: 4, landingStartsAt: 8, jumpReach: 7 };
+const approach = {
+  x: 1, y: 0, grounded: true, distanceToGap: 4, gapIndex: 0,
+  landingStartsAt: 8, landingEndsAt: 16, takeoffY: 0, landingY: 0, jumpReach: 7,
+};
 
 test("offers jump plans and allows one paid decision per jump-timing run", async t => {
   let calls = 0;
@@ -100,7 +103,8 @@ test("offers jump plans and allows one paid decision per jump-timing run", async
     fetchImpl: async (url, { body }) => {
       calls++;
       const payload = JSON.parse(body);
-      assert.deepEqual(JSON.parse(payload.state), { ...approach, gapWidth: 3 });
+      const { gapIndex, ...state } = approach;
+      assert.deepEqual(JSON.parse(payload.state), { ...state, gapWidth: 3 });
       assert.deepEqual(Object.keys(payload.questions.next_action.criteria), [
         "run_0_then_jump", "run_1_then_jump", "run_2_then_jump", "run_3_then_jump",
       ]);
@@ -115,6 +119,22 @@ test("offers jump plans and allows one paid decision per jump-timing run", async
   assert.deepEqual(await result.json(), { kind: "answer", action: "run_2_then_jump" });
   assert.equal((await post(request)).status, 429);
   assert.equal(calls, 1);
+});
+
+test("allows a new one-shot decision for each gap on Summit", async t => {
+  let calls = 0;
+  const post = await start(t, {
+    apiKey: "stub-only",
+    fetchImpl: async () => { calls++; return answer("run_3_then_jump"); },
+  });
+  const forGap = (gapIndex) => post({ runId, course: "summit", strategy: "jump_timing",
+    observation: { ...approach, gapIndex } });
+  assert.equal((await forGap(0)).status, 200);
+  assert.equal((await forGap(0)).status, 429);
+  assert.equal((await forGap(1)).status, 200);
+  assert.equal((await forGap(2)).status, 200);
+  assert.equal((await forGap(3)).status, 400);
+  assert.equal(calls, 3);
 });
 
 test("rejects a plan that would run past the gap before jumping", async t => {

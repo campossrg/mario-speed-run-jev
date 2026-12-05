@@ -2,7 +2,7 @@
 
 A personal project to learn Rust by building an original, Mario-inspired platformer. The goal is to play a small level with the keyboard first, then let an autoplayer take over. Rust will own the simulation; both controllers will supply inputs to the same game rules.
 
-**Status:** the browser supports Manual, Auto, and Mock AI offline, plus an optional live TypeSafe Jev controller.
+**Status:** three speedrun courses with Manual, Auto, Mock AI, and two live Jev modes. Replays and personal bests stay in your browser.
 
 ## Development setup
 
@@ -50,11 +50,13 @@ node web/server.mjs
 
 The first two commands are one-time setup. The CLI version must match the Rust dependency in `Cargo.toml`. On Windows without an external compiler, the [official prebuilt wasm-bindgen 0.2.130 release](https://github.com/wasm-bindgen/wasm-bindgen/releases/tag/0.2.130) is an alternative to building the CLI with Cargo; put `wasm-bindgen.exe` on your user PATH. The generated `web/pkg/` directory is not tracked. After editing Rust, rerun the build and binding commands, then reload the browser.
 
-Open **http://127.0.0.1:5173**, click **Start**, use the arrow keys to move, and tap **Space** to jump. Land at the flag to win. Try **0.5×** if you want more time to line up the jump. To watch the script take over, select **Auto** and click **Start**. Switching controllers resets the run but preserves the speed.
+Open **http://127.0.0.1:5173**, choose **Tutorial**, **Precision**, or **Summit**, then click **Start race**. After the countdown, use the arrows to move and tap **Space** to jump. Land at the flag to win. Precision punishes an early jump; Summit has three gaps and elevated platforms. Try **0.5×** for more time to line up a jump, or pick **Auto** to watch the offline script.
+
+Results show simulated time (ticks × 125 ms) and wall time (from the end of the countdown, including pauses and AI waits). **Quick retry** restarts the selected course. The browser stores recent runs and the fastest unassisted win for each course/controller pair. Click **Replay** to run the stored inputs through Rust again, without any API requests. A fastest run that used a scripted fallback appears in history but doesn't count as a personal best.
 
 ### Try the mock AI
 
-Select **Mock AI** and click **Start**. The simulation waits for a decision before advancing each tick, and the panel shows the applied action and its latency. Enable **Simulate timeout** to see a delayed reply hit the deadline; the run pauses without applying the action. Uncheck it and click **Resume** to continue. Try **Restart** while a decision is pending to cancel it.
+Select **Mock AI** and click **Start race**. The simulation waits for a decision before advancing each tick, and the panel shows the applied action and its latency. Enable **Simulate timeout** to see a delayed reply hit the deadline; the run pauses without applying the action. Uncheck it and click **Resume** to continue. Try **Quick retry** while a decision is pending to cancel it and restart the race.
 
 Run the mock request tests with `node --test web/decisions.test.mjs`.
 
@@ -67,9 +69,9 @@ $env:TYPESAFE_API_KEY = Read-Host "TypeSafe API key" -MaskInput
 node web/server.mjs
 ```
 
-Open **http://127.0.0.1:5173**, select **Jev (live API, per tick)**, then click **Start** when you're ready to make requests. The browser sends the observation to the local Node server, which keeps the key on the server and calls TypeSafe's Decisions API. Jev chooses an action; Rust still applies it. A straightforward run uses 14 decisions if Jev takes the same route as Auto. The server caps requests at 24 per run and 60 per minute across runs. Pause or Restart cancels waiting in the browser, but already-started provider calls may still count.
+Select **Jev (one plan per gap)** to run locally between gaps and ask Jev for a jump plan near each one. The Node server keeps the key and sends the relevant landing geometry to TypeSafe's Decisions API. Jev chooses how long to run before jumping; Rust applies the plan. A complete run attempts one request on Tutorial or Precision and three on Summit. If a request fails or is canceled by pausing, the game uses a scripted jump and marks that fallback in the decision log and results. A valid but poorly timed plan can still lose.
 
-For fewer calls, select **Jev (jump timing)** instead. The player runs locally, then asks Jev for one plan near the gap: run a chosen number of tiles and jump. Rust applies the plan. If the request fails or is canceled by pausing, the game uses the scripted jump and marks it as a fallback. Compare **Requests attempted**, the fallback indicator, and the win/loss status with the per-tick mode. The jump-timing mode has a server cap of one request per run for this one-gap level.
+**Jev (per tick)** is the higher-cost baseline. A straightforward Tutorial win uses 14 requests. The server limits this mode to 64 attempts per run and limits both modes to 60 provider requests per minute across runs. Pause or Quick retry cancels waiting in the browser, but already-started provider calls may still count.
 
 Run the offline JavaScript tests with `node --test web/*.test.mjs`. They don't need a real key. When done playing, stop the server with Ctrl+C and run `Remove-Item Env:TYPESAFE_API_KEY` if you want to clear the key from that shell.
 

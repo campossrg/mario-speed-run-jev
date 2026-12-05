@@ -2,6 +2,7 @@ const endpoint = "https://api.typesafe.ai/v1/systemone";
 const runIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const maxBodyBytes = 1024;
 const runLifetime = 30 * 60_000;
+const gapsByCourse = { tutorial: 1, precision: 1, summit: 3 };
 
 function sendJson(res, status, body) {
   res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" });
@@ -21,19 +22,23 @@ async function readJson(req) {
 
 function validObservation(o) {
   const integerIn = (n, low, high) => Number.isInteger(n) && n >= low && n <= high;
-  return o && integerIn(o.x, -32, 32) && integerIn(o.y, -32, 32)
+  return o && integerIn(o.x, -32, 128) && integerIn(o.y, -32, 32)
     && typeof o.grounded === "boolean"
     && (o.distanceToGap === null || integerIn(o.distanceToGap, 1, 64));
 }
 
-function validJumpGeometry({ x, grounded, distanceToGap, landingStartsAt, jumpReach }) {
+function validJumpGeometry(o, gapCount) {
+  const { x, grounded, distanceToGap, gapIndex, landingStartsAt, landingEndsAt, takeoffY, landingY, jumpReach } = o;
   return grounded && distanceToGap >= 2 && distanceToGap <= 4
-    && Number.isInteger(landingStartsAt) && landingStartsAt > x + distanceToGap && landingStartsAt <= 32
+    && Number.isInteger(gapIndex) && gapIndex >= 0 && gapIndex < gapCount
+    && Number.isInteger(landingStartsAt) && landingStartsAt > x + distanceToGap && landingStartsAt <= 128
+    && Number.isInteger(landingEndsAt) && landingEndsAt >= landingStartsAt && landingEndsAt <= 128
+    && takeoffY === o.y && Number.isInteger(landingY) && Math.abs(landingY - takeoffY) <= 6
     && Number.isInteger(jumpReach) && jumpReach >= 1 && jumpReach <= 32;
 }
 
 function buildDecision(observation, jumpTiming) {
-  const { x, y, grounded, distanceToGap, landingStartsAt, jumpReach } = observation;
+  const { x, y, grounded, distanceToGap, landingStartsAt, landingEndsAt, takeoffY, landingY, jumpReach } = observation;
   const state = { x, y, grounded, distanceToGap };
 
   if (jumpTiming) {
@@ -42,8 +47,8 @@ function buildDecision(observation, jumpTiming) {
       criteria[`run_${tiles}_then_jump`] = `Run right ${tiles} more tiles, then jump right.`;
     }
     return {
-      state: { ...state, landingStartsAt, jumpReach, gapWidth: landingStartsAt - x - distanceToGap },
-      instructions: "Pick a plan that lands on the far platform. Jump reach is how many tiles the player moves to the right by the time the jump returns to platform height. Compare the projected landing position with landingStartsAt and prefer the plan with more clearance beyond the near edge of the far platform.",
+      state: { ...state, landingStartsAt, landingEndsAt, takeoffY, landingY, jumpReach, gapWidth: landingStartsAt - x - distanceToGap },
+      instructions: "Choose a plan that lands on the far platform. The projected landing position is the current x plus the tiles run before jumping plus jumpReach. jumpReach already accounts for the landing platform's height. Prefer a landing inside the inclusive landing bounds with room on both sides.",
       criteria,
     };
   }
@@ -62,7 +67,7 @@ function buildDecision(observation, jumpTiming) {
   };
 }
 
-export function createJevHandler({ apiKey, fetchImpl = fetch, timeoutMs = 3000, callsPerRun = 24 } = {}) {
+export function createJevHandler({ apiKey, fetchImpl = fetch, timeoutMs = 3000, callsPerRun = 64 } = {}) {
   const runs = new Map();
   let windowStart = 0;
   let callsThisWindow = 0;
@@ -85,10 +90,12 @@ export function createJevHandler({ apiKey, fetchImpl = fetch, timeoutMs = 3000, 
       return sendJson(res, 400, { error: "invalid_request" });
     }
     const jumpTiming = body?.strategy === "jump_timing";
+    const course = body?.course ?? "tutorial";
     if (typeof body?.runId !== "string" || !runIdPattern.test(body.runId)
+      || typeof course !== "string" || !Object.hasOwn(gapsByCourse, course)
       || (body.strategy !== undefined && !jumpTiming)
       || !validObservation(body.observation)
-      || (jumpTiming && !validJumpGeometry(body.observation))) {
+      || (jumpTiming && !validJumpGeometry(body.observation, gapsByCourse[course]))) {
       return sendJson(res, 400, { error: "invalid_request" });
     }
 
@@ -101,13 +108,15 @@ export function createJevHandler({ apiKey, fetchImpl = fetch, timeoutMs = 3000, 
       if (!run.inFlight && now - run.lastUse >= runLifetime) runs.delete(id);
     }
     const { runId, observation } = body;
-    const run = runs.get(runId) ?? { calls: 0, inFlight: false, jumpTiming };
-    if (run.jumpTiming !== jumpTiming) return sendJson(res, 400, { error: "invalid_request" });
-    if (run.calls >= (jumpTiming ? 1 : callsPerRun) || callsThisWindow >= 60) {
+    const run = runs.get(runId) ?? { calls: 0, inFlight: false, jumpTiming, course, gaps: new Set() };
+    if (run.jumpTiming !== jumpTiming || run.course !== course) return sendJson(res, 400, { error: "invalid_request" });
+    if (callsThisWindow >= 60 || (!jumpTiming && run.calls >= callsPerRun)
+      || (jumpTiming && run.gaps.has(observation.gapIndex))) {
       return sendJson(res, 429, { error: "request_limit" });
     }
     if (run.inFlight) return sendJson(res, 409, { error: "decision_pending" });
     run.calls++;
+    if (jumpTiming) run.gaps.add(observation.gapIndex);
     run.lastUse = now;
     run.inFlight = true;
     runs.set(runId, run);

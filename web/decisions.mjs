@@ -31,14 +31,14 @@ export function requestMockDecision(observation, { signal, latencyMs = 90, timeo
   });
 }
 
-export async function requestJevDecision(observation, { signal, runId, strategy }) {
+export async function requestJevDecision(observation, { signal, runId, strategy, course }) {
   const deadline = AbortSignal.timeout(5000);
   let response;
   try {
     response = await fetch("/api/jev/decision", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ runId, observation, strategy }),
+      body: JSON.stringify({ runId, observation, strategy, course }),
       signal: AbortSignal.any([signal, deadline]),
     });
   } catch (error) {

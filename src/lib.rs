@@ -2,9 +2,8 @@
 
 const GRAVITY_PER_TICK: i32 = 1;
 const JUMP_VELOCITY: i32 = 4;
-const PLATFORM_Y: i32 = 0;
-const FINISH_X: i32 = 14;
 const FALL_LIMIT: i32 = -12;
+const MAX_TICKS: u32 = 1200;
 
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::*;
@@ -18,12 +17,54 @@ mod controller;
 struct Platform {
     left: i32,
     right: i32,
+    y: i32,
 }
 
-const PLATFORMS: [Platform; 2] = [
-    Platform { left: -4, right: 4 },
-    Platform { left: 8, right: 16 },
-];
+impl Platform {
+    const fn new(left: i32, right: i32, y: i32) -> Self {
+        Self { left, right, y }
+    }
+
+    fn contains(&self, x: i32) -> bool {
+        (self.left..=self.right).contains(&x)
+    }
+}
+
+/// The selected layout. Its geometry remains fixed throughout a run.
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
+#[derive(Clone, Copy, Default)]
+pub enum Course {
+    #[default]
+    Tutorial,
+    Precision,
+    Summit,
+}
+
+impl Course {
+    fn platforms(self) -> &'static [Platform] {
+        const TUTORIAL: &[Platform] = &[Platform::new(-4, 4, 0), Platform::new(8, 16, 0)];
+        const PRECISION: &[Platform] = &[Platform::new(-4, 4, 0), Platform::new(11, 19, 0)];
+        const SUMMIT: &[Platform] = &[
+            Platform::new(-4, 4, 0),
+            Platform::new(10, 17, 1),
+            Platform::new(23, 32, 0),
+            Platform::new(39, 47, 1),
+        ];
+        match self {
+            Self::Tutorial => TUTORIAL,
+            Self::Precision => PRECISION,
+            Self::Summit => SUMMIT,
+        }
+    }
+
+    fn finish_x(self) -> i32 {
+        self.platforms()
+            .last()
+            .expect("every course has a platform")
+            .right
+            - 2
+    }
+}
 
 fn advance_vertical(position: i32, velocity: i32) -> (i32, i32) {
     let velocity = velocity - GRAVITY_PER_TICK;
@@ -32,26 +73,20 @@ fn advance_vertical(position: i32, velocity: i32) -> (i32, i32) {
 
 // Movement is one tile per tick. Count ticks until a jump returns to platform height.
 #[cfg(any(test, target_arch = "wasm32"))]
-fn jump_reach() -> i32 {
+fn jump_reach(landing_height_delta: i32) -> i32 {
     let (mut height, mut velocity, mut ticks) = (0, JUMP_VELOCITY, 0);
     loop {
         (height, velocity) = advance_vertical(height, velocity);
         ticks += 1;
-        if height <= 0 {
+        if velocity < 0 && height <= landing_height_delta {
             return ticks;
         }
     }
 }
 
-fn has_platform_at(x: i32) -> bool {
-    PLATFORMS
-        .iter()
-        .any(|platform| (platform.left..=platform.right).contains(&x))
-}
-
 /// The horizontal input for one tick.
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
-#[derive(Default)]
+#[derive(Clone, Copy, Default)]
 pub enum Horizontal {
     #[default]
     Idle,
@@ -60,7 +95,7 @@ pub enum Horizontal {
 }
 
 /// The inputs to apply together during a single simulation tick.
-#[derive(Default)]
+#[derive(Clone, Copy, Default)]
 pub struct Action {
     pub horizontal: Horizontal,
     /// A new jump press, not a held key. Presses in midair are ignored.
@@ -84,9 +119,22 @@ pub struct Game {
     player_y: i32,
     vertical_velocity: i32,
     status: RunStatus,
+    course: Course,
+    ticks: u32,
 }
 
 impl Game {
+    pub fn new(course: Course) -> Self {
+        Self {
+            course,
+            ..Self::default()
+        }
+    }
+
+    pub fn ticks(&self) -> u32 {
+        self.ticks
+    }
+
     /// Returns the player's horizontal position in world units.
     pub fn player_x(&self) -> i32 {
         self.player_x
@@ -102,18 +150,34 @@ impl Game {
     }
 
     pub fn reset(&mut self) {
-        *self = Self::default();
+        *self = Self::new(self.course);
     }
 
-    /// Distance to the first missing tile after the starting platform.
-    /// Returns None once the player reaches the gap or passes it.
+    /// Distance to the first missing tile after the current platform, if there is another platform ahead.
     pub fn distance_to_gap(&self) -> Option<i32> {
-        let first_gap_tile = PLATFORMS[0].right + 1;
-        (self.player_x < first_gap_tile).then_some(first_gap_tile - self.player_x)
+        let index = self.gap_index()?;
+        Some(self.course.platforms()[index].right + 1 - self.player_x)
+    }
+
+    fn gap_index(&self) -> Option<usize> {
+        self.course
+            .platforms()
+            .windows(2)
+            .position(|pair| pair[0].contains(self.player_x))
+    }
+
+    fn platform_at(&self, x: i32) -> Option<&Platform> {
+        self.course
+            .platforms()
+            .iter()
+            .find(|platform| platform.contains(x))
     }
 
     fn is_grounded(&self) -> bool {
-        self.player_y == PLATFORM_Y && self.vertical_velocity == 0 && has_platform_at(self.player_x)
+        self.vertical_velocity == 0
+            && self
+                .platform_at(self.player_x)
+                .is_some_and(|p| p.y == self.player_y)
     }
 
     /// Advances the simulation by one tick, unless the run has already ended.
@@ -122,6 +186,7 @@ impl Game {
             return;
         }
 
+        self.ticks += 1;
         let previous_y = self.player_y;
         let grounded = self.is_grounded();
 
@@ -138,17 +203,20 @@ impl Game {
         (self.player_y, self.vertical_velocity) =
             advance_vertical(self.player_y, self.vertical_velocity);
 
-        if self.vertical_velocity < 0
-            && previous_y >= PLATFORM_Y
-            && self.player_y <= PLATFORM_Y
-            && has_platform_at(self.player_x)
+        if let Some(platform) = self.platform_at(self.player_x)
+            && self.vertical_velocity < 0
+            && previous_y >= platform.y
+            && self.player_y <= platform.y
         {
-            self.player_y = PLATFORM_Y;
+            self.player_y = platform.y;
             self.vertical_velocity = 0;
-            if self.player_x >= FINISH_X {
+            if self.player_x >= self.course.finish_x() {
                 self.status = RunStatus::Won;
             }
-        } else if self.player_y <= FALL_LIMIT {
+        }
+        if self.status == RunStatus::Playing
+            && (self.player_y <= FALL_LIMIT || self.ticks >= MAX_TICKS)
+        {
             self.status = RunStatus::Lost;
         }
     }
@@ -281,7 +349,7 @@ mod tests {
             game.step(move_horizontally(Horizontal::MoveRight));
         }
         assert_eq!((game.player_x(), game.player_y()), (11, 0));
-        assert_eq!(game.player_x() - 4, jump_reach());
+        assert_eq!(game.player_x() - 4, jump_reach(0));
         game.step(Action::default());
         assert_eq!(game.player_y(), 0);
     }

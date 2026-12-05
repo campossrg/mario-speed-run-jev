@@ -3,32 +3,43 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Gap Run</title>
+  <title>Gap Run — Speedrun Lab</title>
   <style>
-    body { font: 1rem system-ui, sans-serif; color: #e2e8f0; background: #0f172a; margin: 2rem 1rem; }
-    main { max-width: 760px; margin: auto; }
+    :root { color-scheme: dark; font: 1rem system-ui, sans-serif; color: #e2e8f0; background: #0f172a; }
+    body { margin: 2rem 1rem; }
+    main { max-width: 900px; margin: auto; }
+    h1 { margin-bottom: .25rem; }
+    h2 { font-size: 1.15rem; }
+    .controls, .hud, .record { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+    .controls, .hud { margin: 1rem 0; }
+    .hud { justify-content: space-between; font-variant-numeric: tabular-nums; }
     canvas { display: block; width: 100%; background: #1e293b; border-radius: .5rem; }
-    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-top: 1rem; }
     button, select { font: inherit; padding: .4rem; }
+    button:not(:disabled) { cursor: pointer; }
+    section { border-top: 1px solid #475569; margin-top: 1rem; }
+    .record { margin-block: .6rem; }
+    .muted { color: #a5b4cb; }
   </style>
 </head>
 <body>
   <main>
-    <h1>Gap Run</h1>
-    <p>Move with the arrow keys and jump with Space, or choose Auto to watch the scripted player. Land at the flag.</p>
-    <canvas id="level" width="760" height="420" tabindex="0" aria-label="Platformer level">
-      This game requires Canvas.
-    </canvas>
+    <h1>Gap Run — Speedrun Lab</h1>
+    <p class="muted">Race a course yourself or watch a controller. Arrow keys move; Space jumps.</p>
     <div class="controls">
-      <button id="play" disabled>Start</button>
-      <button id="restart" disabled>Restart</button>
+      <label>Course
+        <select id="course" disabled>
+          <option value="tutorial">Tutorial</option>
+          <option value="precision">Precision</option>
+          <option value="summit">Summit</option>
+        </select>
+      </label>
       <label>Controller
         <select id="controller" disabled>
           <option value="manual">Manual</option>
           <option value="auto">Auto</option>
           <option value="mock">Mock AI</option>
-          <option value="jev">Jev (live API, per tick)</option>
-          <option value="jev-timing">Jev (jump timing)</option>
+          <option value="jev-timing">Jev (one plan per gap)</option>
+          <option value="jev">Jev (per tick)</option>
         </select>
       </label>
       <label>Speed
@@ -38,14 +49,30 @@
           <option value="1" selected>1×</option>
         </select>
       </label>
+      <button id="play" disabled>Start race</button>
+      <button id="restart" disabled>Quick retry</button>
     </div>
-    <p id="status" role="status">Loading Rust game…</p>
+    <canvas id="level" width="900" height="385" tabindex="0" aria-label="Platformer race course">
+      This game requires Canvas.
+    </canvas>
+    <div class="hud">
+      <span id="status" role="status">Loading Rust game…</span>
+      <span>Simulated time: <output id="timer" aria-live="off">0.000 s</output></span>
+    </div>
     <section id="decision-panel" hidden aria-label="AI decision telemetry">
+      <h2>AI decisions</h2>
       <label id="timeout-control" hidden><input id="simulate-timeout" type="checkbox"> Simulate timeout</label>
-      <p>Decision: <output id="decision" aria-live="off">—</output></p>
-      <p id="jev-metrics" hidden>
-        Requests attempted: <span id="request-count">0</span> · Scripted fallback: <span id="fallback-used">No</span>
-      </p>
+      <p>Latest: <output id="decision" aria-live="off">—</output></p>
+      <p id="jev-metrics" hidden>Requests attempted: <span id="request-count">0</span> · Scripted fallbacks: <span id="fallback-count">0</span></p>
+      <ol id="decision-log" hidden></ol>
+    </section>
+    <section aria-label="Race results">
+      <h2>Results</h2>
+      <p id="result">Finish a race to see your result.</p>
+      <div class="record"><span id="personal-best">No personal best yet.</span><button id="replay-best" disabled>Replay best</button></div>
+      <h2>Recent runs</h2>
+      <p id="storage-note" class="muted" hidden>Browser storage is unavailable. Results will be kept only while this page is open.</p>
+      <ol id="recent"></ol>
     </section>
   </main>
   <script type="module" src="./game.js"></script>

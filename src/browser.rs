@@ -1,19 +1,16 @@
 //! Thin WebAssembly adapter: keyboard and drawing stay in JavaScript.
 
-use super::{
-    Action, FINISH_X, Game, Horizontal, PLATFORMS, RunStatus, controller::scripted_action,
-};
+use super::{Action, Course, Game, Horizontal, RunStatus, controller::scripted_action, jump_reach};
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
-#[derive(Default)]
 pub struct BrowserGame(Game);
 
 #[wasm_bindgen]
 impl BrowserGame {
     #[wasm_bindgen(constructor)]
-    pub fn new() -> Self {
-        Self::default()
+    pub fn new(course: Course) -> Self {
+        Self(Game::new(course))
     }
 
     pub fn step(&mut self, horizontal: Horizontal, jump_pressed: bool) {
@@ -23,9 +20,8 @@ impl BrowserGame {
         });
     }
 
-    pub fn step_scripted(&mut self) {
-        let action = scripted_action(&self.0);
-        self.0.step(action);
+    pub fn scripted_jump(&self) -> bool {
+        scripted_action(&self.0).jump_pressed
     }
 
     pub fn reset(&mut self) {
@@ -51,23 +47,40 @@ impl BrowserGame {
     pub fn status(&self) -> RunStatus {
         self.0.status()
     }
-}
 
-/// Inclusive left/right pairs, in the same world units as the player.
-#[wasm_bindgen]
-pub fn platform_bounds() -> Vec<i32> {
-    PLATFORMS
-        .iter()
-        .flat_map(|platform| [platform.left, platform.right])
-        .collect()
-}
+    pub fn ticks(&self) -> u32 {
+        self.0.ticks()
+    }
 
-#[wasm_bindgen]
-pub fn finish_x() -> i32 {
-    FINISH_X
-}
+    /// Inclusive left edge, right edge, and height for each platform.
+    pub fn platform_bounds(&self) -> Vec<i32> {
+        self.0
+            .course
+            .platforms()
+            .iter()
+            .flat_map(|platform| [platform.left, platform.right, platform.y])
+            .collect()
+    }
 
-#[wasm_bindgen]
-pub fn jump_reach() -> i32 {
-    super::jump_reach()
+    pub fn finish_x(&self) -> i32 {
+        self.0.course.finish_x()
+    }
+
+    /// Gap index, landing bounds, heights and horizontal reach at landing height.
+    pub fn gap_geometry(&self) -> Vec<i32> {
+        let Some(index) = self.0.gap_index() else {
+            return Vec::new();
+        };
+        let platforms = self.0.course.platforms();
+        let takeoff = &platforms[index];
+        let landing = &platforms[index + 1];
+        vec![
+            index as i32,
+            landing.left,
+            landing.right,
+            takeoff.y,
+            landing.y,
+            jump_reach(landing.y - takeoff.y),
+        ]
+    }
 }

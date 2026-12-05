@@ -6,6 +6,7 @@ const assets = new Map([
   ["/", ["index.html", "text/html; charset=utf-8"]],
   ["/game.js", ["game.js", "text/javascript; charset=utf-8"]],
   ["/decisions.mjs", ["decisions.mjs", "text/javascript; charset=utf-8"]],
+  ["/runs.mjs", ["runs.mjs", "text/javascript; charset=utf-8"]],
   ["/pkg/game.js", ["pkg/game.js", "text/javascript; charset=utf-8"]],
   ["/pkg/game_bg.wasm", ["pkg/game_bg.wasm", "application/wasm"]],
 ]);
