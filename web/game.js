@@ -1,0 +1,130 @@
+import init, {
+  BrowserGame, Horizontal, RunStatus, finish_x, platform_bounds,
+} from "./pkg/game.js";
+
+const canvas = document.querySelector("#level");
+const ctx = canvas.getContext("2d");
+const play = document.querySelector("#play");
+const restart = document.querySelector("#restart");
+const speed = document.querySelector("#speed");
+const status = document.querySelector("#status");
+
+try {
+  await init();
+  startPage();
+} catch (error) {
+  status.textContent = "Could not load the game. Check the Wasm build and reload.";
+  console.error(error);
+}
+
+function startPage() {
+  const game = new BrowserGame();
+  const bounds = platform_bounds();
+  const finish = finish_x();
+  const pressed = new Set();
+  const gameKeys = new Set(["ArrowLeft", "ArrowRight", "Space"]);
+  const tickMs = 125;
+  let mode = "ready";
+  let jumpQueued = false;
+  let elapsed = 0;
+  let lastFrame;
+
+  function clearInput() {
+    pressed.clear();
+    jumpQueued = false;
+  }
+
+  function setMode(next) {
+    mode = next;
+    clearInput();
+    elapsed = 0;
+    lastFrame = undefined;
+    play.disabled = mode === "won" || mode === "lost";
+    play.textContent = { ready: "Start", running: "Pause", paused: "Resume" }[mode] ?? "Start";
+    status.textContent = {
+      ready: "Ready",
+      running: "Playing",
+      paused: "Paused",
+      won: "You won!",
+      lost: "You fell. Try again!",
+    }[mode];
+  }
+
+  play.addEventListener("click", () => {
+    setMode(mode === "running" ? "paused" : "running");
+    if (mode === "running") canvas.focus();
+  });
+  restart.addEventListener("click", () => {
+    game.reset();
+    setMode("ready");
+  });
+  window.addEventListener("keydown", (event) => {
+    if (mode !== "running" || !gameKeys.has(event.code)) return;
+    if (event.target instanceof HTMLSelectElement) return;
+    // Keep Space available to activate controls when using keyboard navigation.
+    if (event.code === "Space" && event.target instanceof HTMLButtonElement) return;
+    event.preventDefault();
+    pressed.add(event.code);
+    if (event.code === "Space" && !event.repeat) jumpQueued = true;
+  });
+  window.addEventListener("keyup", (event) => pressed.delete(event.code));
+  window.addEventListener("blur", pauseIfRunning);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) pauseIfRunning();
+  });
+
+  function pauseIfRunning() {
+    if (mode === "running") setMode("paused");
+  }
+
+  function step() {
+    const left = pressed.has("ArrowLeft");
+    const right = pressed.has("ArrowRight");
+    const direction = left === right ? Horizontal.Idle
+      : left ? Horizontal.MoveLeft : Horizontal.MoveRight;
+    game.step(direction, jumpQueued);
+    jumpQueued = false;
+    const outcome = game.status();
+    if (outcome === RunStatus.Won) setMode("won");
+    if (outcome === RunStatus.Lost) setMode("lost");
+  }
+
+  function draw() {
+    const unit = 28;
+    const floor = 205;
+    const screenX = (x) => 215 + x * unit;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    ctx.fillStyle = "#64748b";
+    for (let i = 0; i < bounds.length; i += 2) {
+      const [left, right] = [bounds[i], bounds[i + 1]];
+      ctx.fillRect(screenX(left - 0.5), floor, (right - left + 1) * unit, 18);
+    }
+
+    const flag = screenX(finish);
+    ctx.fillStyle = "#e2e8f0";
+    ctx.fillRect(flag, floor - 64, 3, 64);
+    ctx.fillStyle = "#4ade80";
+    ctx.fillRect(flag + 3, floor - 64, 28, 17);
+
+    ctx.fillStyle = "#fbbf24";
+    ctx.fillRect(screenX(game.player_x()) - 9, floor - game.player_y() * unit - 22, 18, 22);
+  }
+
+  function frame(now) {
+    if (mode === "running") {
+      elapsed += Math.min(now - (lastFrame ?? now), 100) * Number(speed.value);
+      lastFrame = now;
+      while (mode === "running" && elapsed >= tickMs) {
+        elapsed -= tickMs;
+        step();
+      }
+    }
+    draw();
+    requestAnimationFrame(frame);
+  }
+
+  setMode("ready");
+  restart.disabled = false;
+  requestAnimationFrame(frame);
+}

@@ -3,6 +3,14 @@
 const GRAVITY_PER_TICK: i32 = 1;
 const JUMP_VELOCITY: i32 = 4;
 const PLATFORM_Y: i32 = 0;
+const FINISH_X: i32 = 14;
+const FALL_LIMIT: i32 = -12;
+
+#[cfg(target_arch = "wasm32")]
+use wasm_bindgen::prelude::*;
+
+#[cfg(target_arch = "wasm32")]
+mod browser;
 
 struct Platform {
     left: i32,
@@ -21,6 +29,7 @@ fn has_platform_at(x: i32) -> bool {
 }
 
 /// The horizontal input for one tick.
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
 #[derive(Default)]
 pub enum Horizontal {
     #[default]
@@ -37,12 +46,23 @@ pub struct Action {
     pub jump_pressed: bool,
 }
 
+/// Whether the current run is still in progress.
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RunStatus {
+    #[default]
+    Playing,
+    Won,
+    Lost,
+}
+
 /// The current simulation state.
 #[derive(Default)]
 pub struct Game {
     player_x: i32,
     player_y: i32,
     vertical_velocity: i32,
+    status: RunStatus,
 }
 
 impl Game {
@@ -56,8 +76,20 @@ impl Game {
         self.player_y
     }
 
-    /// Advances the simulation by one tick.
+    pub fn status(&self) -> RunStatus {
+        self.status
+    }
+
+    pub fn reset(&mut self) {
+        *self = Self::default();
+    }
+
+    /// Advances the simulation by one tick, unless the run has already ended.
     pub fn step(&mut self, action: Action) {
+        if self.status != RunStatus::Playing {
+            return;
+        }
+
         let previous_y = self.player_y;
         let grounded = previous_y == PLATFORM_Y
             && self.vertical_velocity == 0
@@ -83,13 +115,18 @@ impl Game {
         {
             self.player_y = PLATFORM_Y;
             self.vertical_velocity = 0;
+            if self.player_x >= FINISH_X {
+                self.status = RunStatus::Won;
+            }
+        } else if self.player_y <= FALL_LIMIT {
+            self.status = RunStatus::Lost;
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Action, Game, Horizontal};
+    use super::{Action, Game, Horizontal, RunStatus};
 
     fn move_horizontally(horizontal: Horizontal) -> Action {
         Action {
@@ -225,5 +262,44 @@ mod tests {
         game.step(move_horizontally(Horizontal::MoveRight));
 
         assert_eq!((game.player_x(), game.player_y()), (8, -10));
+    }
+
+    #[test]
+    fn landing_and_reaching_the_finish_wins_and_freezes_the_run() {
+        let mut game = Game::default();
+        for _ in 0..4 {
+            game.step(move_horizontally(Horizontal::MoveRight));
+        }
+        game.step(Action {
+            horizontal: Horizontal::MoveRight,
+            jump_pressed: true,
+        });
+        for _ in 0..8 {
+            game.step(move_horizontally(Horizontal::MoveRight));
+        }
+        assert_eq!(game.status(), RunStatus::Playing);
+
+        game.step(move_horizontally(Horizontal::MoveRight));
+        assert_eq!(game.status(), RunStatus::Won);
+        game.step(move_horizontally(Horizontal::MoveRight));
+        assert_eq!(game.player_x(), 14);
+    }
+
+    #[test]
+    fn falling_ends_the_run_until_reset() {
+        let mut game = Game::default();
+        for _ in 0..9 {
+            game.step(move_horizontally(Horizontal::MoveRight));
+        }
+        assert_eq!(game.status(), RunStatus::Lost);
+        let fallen_y = game.player_y();
+        game.step(press_jump());
+        assert_eq!(game.player_y(), fallen_y);
+
+        game.reset();
+        assert_eq!(game.status(), RunStatus::Playing);
+        assert_eq!((game.player_x(), game.player_y()), (0, 0));
+        game.step(press_jump());
+        assert_eq!(game.player_y(), 3);
     }
 }

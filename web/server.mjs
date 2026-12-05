@@ -1,0 +1,28 @@
+import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
+
+const assets = new Map([
+  ["/", ["index.html", "text/html; charset=utf-8"]],
+  ["/game.js", ["game.js", "text/javascript; charset=utf-8"]],
+  ["/pkg/game.js", ["pkg/game.js", "text/javascript; charset=utf-8"]],
+  ["/pkg/game_bg.wasm", ["pkg/game_bg.wasm", "application/wasm"]],
+]);
+
+const port = Number(process.env.PORT ?? 5173);
+createServer(async (req, res) => {
+  const asset = assets.get(req.url);
+  if (!asset || req.method !== "GET") {
+    res.writeHead(404).end();
+    return;
+  }
+  const [file, type] = asset;
+  try {
+    const body = await readFile(new URL(file, import.meta.url));
+    res.writeHead(200, { "Content-Type": type, "Cache-Control": "no-store" }).end(body);
+  } catch (error) {
+    const missing = error.code === "ENOENT";
+    res.writeHead(missing ? 404 : 500).end(missing ? "Build the Wasm module first." : "Could not read the file.");
+  }
+}).listen(port, "127.0.0.1", () => {
+  console.log(`Open http://127.0.0.1:${port}/`);
+});

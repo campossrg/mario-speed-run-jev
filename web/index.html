@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gap Run</title>
+  <style>
+    body { font: 1rem system-ui, sans-serif; color: #e2e8f0; background: #0f172a; margin: 2rem 1rem; }
+    main { max-width: 760px; margin: auto; }
+    canvas { display: block; width: 100%; background: #1e293b; border-radius: .5rem; }
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-top: 1rem; }
+    button, select { font: inherit; padding: .4rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Gap Run</h1>
+    <p>Use the arrow keys to move and Space to jump. Land at the flag.</p>
+    <canvas id="level" width="760" height="420" tabindex="0" aria-label="Platformer level">
+      This game requires Canvas.
+    </canvas>
+    <div class="controls">
+      <button id="play" disabled>Start</button>
+      <button id="restart" disabled>Restart</button>
+      <label>Speed
+        <select id="speed">
+          <option value="0.25">0.25×</option>
+          <option value="0.5">0.5×</option>
+          <option value="1" selected>1×</option>
+        </select>
+      </label>
+    </div>
+    <p id="status" role="status">Loading Rust game…</p>
+  </main>
+  <script type="module" src="./game.js"></script>
+</body>
+</html>
