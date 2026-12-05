@@ -25,6 +25,24 @@ const PLATFORMS: [Platform; 2] = [
     Platform { left: 8, right: 16 },
 ];
 
+fn advance_vertical(position: i32, velocity: i32) -> (i32, i32) {
+    let velocity = velocity - GRAVITY_PER_TICK;
+    (position + velocity, velocity)
+}
+
+// Movement is one tile per tick. Count ticks until a jump returns to platform height.
+#[cfg(any(test, target_arch = "wasm32"))]
+fn jump_reach() -> i32 {
+    let (mut height, mut velocity, mut ticks) = (0, JUMP_VELOCITY, 0);
+    loop {
+        (height, velocity) = advance_vertical(height, velocity);
+        ticks += 1;
+        if height <= 0 {
+            return ticks;
+        }
+    }
+}
+
 fn has_platform_at(x: i32) -> bool {
     PLATFORMS
         .iter()
@@ -117,8 +135,8 @@ impl Game {
             self.vertical_velocity = JUMP_VELOCITY;
         }
 
-        self.vertical_velocity -= GRAVITY_PER_TICK;
-        self.player_y += self.vertical_velocity;
+        (self.player_y, self.vertical_velocity) =
+            advance_vertical(self.player_y, self.vertical_velocity);
 
         if self.vertical_velocity < 0
             && previous_y >= PLATFORM_Y
@@ -138,7 +156,7 @@ impl Game {
 
 #[cfg(test)]
 mod tests {
-    use super::{Action, Game, Horizontal, RunStatus};
+    use super::{Action, Game, Horizontal, RunStatus, jump_reach};
 
     fn move_horizontally(horizontal: Horizontal) -> Action {
         Action {
@@ -263,6 +281,7 @@ mod tests {
             game.step(move_horizontally(Horizontal::MoveRight));
         }
         assert_eq!((game.player_x(), game.player_y()), (11, 0));
+        assert_eq!(game.player_x() - 4, jump_reach());
         game.step(Action::default());
         assert_eq!(game.player_y(), 0);
     }

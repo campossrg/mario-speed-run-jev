@@ -27,7 +27,8 @@
           <option value="manual">Manual</option>
           <option value="auto">Auto</option>
           <option value="mock">Mock AI</option>
-          <option value="jev">Jev (live API)</option>
+          <option value="jev">Jev (live API, per tick)</option>
+          <option value="jev-timing">Jev (jump timing)</option>
         </select>
       </label>
       <label>Speed
@@ -42,6 +43,9 @@
     <section id="decision-panel" hidden aria-label="AI decision telemetry">
       <label id="timeout-control" hidden><input id="simulate-timeout" type="checkbox"> Simulate timeout</label>
       <p>Decision: <output id="decision" aria-live="off">—</output></p>
+      <p id="jev-metrics" hidden>
+        Requests attempted: <span id="request-count">0</span> · Scripted fallback: <span id="fallback-used">No</span>
+      </p>
     </section>
   </main>
   <script type="module" src="./game.js"></script>

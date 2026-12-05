@@ -66,3 +66,8 @@ pub fn platform_bounds() -> Vec<i32> {
 pub fn finish_x() -> i32 {
     FINISH_X
 }
+
+#[wasm_bindgen]
+pub fn jump_reach() -> i32 {
+    super::jump_reach()
+}

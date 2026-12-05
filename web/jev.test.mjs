@@ -91,6 +91,42 @@ test("returns a timeout when the provider misses its deadline", async t => {
   assert.deepEqual(await result.json(), { error: "timeout" });
 });
 
+const approach = { x: 1, y: 0, grounded: true, distanceToGap: 4, landingStartsAt: 8, jumpReach: 7 };
+
+test("offers jump plans and allows one paid decision per jump-timing run", async t => {
+  let calls = 0;
+  const post = await start(t, {
+    apiKey: "stub-only",
+    fetchImpl: async (url, { body }) => {
+      calls++;
+      const payload = JSON.parse(body);
+      assert.deepEqual(JSON.parse(payload.state), { ...approach, gapWidth: 3 });
+      assert.deepEqual(Object.keys(payload.questions.next_action.criteria), [
+        "run_0_then_jump", "run_1_then_jump", "run_2_then_jump", "run_3_then_jump",
+      ]);
+      return answer("run_2_then_jump");
+    },
+  });
+  const request = { runId, strategy: "jump_timing", observation: approach };
+  const skipped = await post({ ...request, observation: { ...approach, grounded: false } });
+  assert.equal(skipped.status, 400);
+  const result = await post(request);
+  assert.equal(result.status, 200);
+  assert.deepEqual(await result.json(), { kind: "answer", action: "run_2_then_jump" });
+  assert.equal((await post(request)).status, 429);
+  assert.equal(calls, 1);
+});
+
+test("rejects a plan that would run past the gap before jumping", async t => {
+  const post = await start(t, {
+    apiKey: "stub-only",
+    fetchImpl: async () => answer("run_4_then_jump"),
+  });
+  const result = await post({ runId, strategy: "jump_timing", observation: approach });
+  assert.equal(result.status, 502);
+  assert.deepEqual(await result.json(), { error: "invalid_answer" });
+});
+
 test("reports a missing key without contacting the provider", async t => {
   const post = await start(t, {
     fetchImpl: async () => assert.fail("provider must not be called"),

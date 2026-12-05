@@ -31,14 +31,14 @@ export function requestMockDecision(observation, { signal, latencyMs = 90, timeo
   });
 }
 
-export async function requestJevDecision(observation, { signal, runId }) {
+export async function requestJevDecision(observation, { signal, runId, strategy }) {
   const deadline = AbortSignal.timeout(5000);
   let response;
   try {
     response = await fetch("/api/jev/decision", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ runId, observation }),
+      body: JSON.stringify({ runId, observation, strategy }),
       signal: AbortSignal.any([signal, deadline]),
     });
   } catch (error) {
@@ -56,7 +56,7 @@ export async function requestJevDecision(observation, { signal, runId }) {
     return { kind: "error", message: "Request limit reached. Restart the run or wait a minute." };
   }
   if (result.error === "invalid_answer") {
-    return { kind: "error", message: "Jev returned an invalid action. No action applied." };
+    return { kind: "error", message: "Jev returned an invalid action." };
   }
   return { kind: "error", message: "Jev request failed. Check your API access and try again." };
 }

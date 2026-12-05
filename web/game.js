@@ -1,5 +1,5 @@
 import init, {
-  BrowserGame, Horizontal, RunStatus, finish_x, platform_bounds,
+  BrowserGame, Horizontal, RunStatus, finish_x, jump_reach, platform_bounds,
 } from "./pkg/game.js";
 import { requestJevDecision, requestMockDecision } from "./decisions.mjs";
 
@@ -14,6 +14,9 @@ const decisionPanel = document.querySelector("#decision-panel");
 const decisionOutput = document.querySelector("#decision");
 const simulateTimeout = document.querySelector("#simulate-timeout");
 const timeoutControl = document.querySelector("#timeout-control");
+const jevMetrics = document.querySelector("#jev-metrics");
+const requestCount = document.querySelector("#request-count");
+const fallbackUsed = document.querySelector("#fallback-used");
 
 try {
   await init();
@@ -36,9 +39,19 @@ function startPage() {
   let lastFrame;
   let pendingDecision;
   let jevRunId;
+  let requestsAttempted = 0;
+  let jumpInTicks;
 
-  function usesAsyncDecisions() {
+  function shouldAskForDecision() {
+    if (controller.value === "jev-timing") {
+      return requestsAttempted === 0 && game.is_grounded() && game.distance_to_gap() === 4;
+    }
     return controller.value === "mock" || controller.value === "jev";
+  }
+
+  function useJumpFallback(message) {
+    fallbackUsed.textContent = "Yes";
+    decisionOutput.textContent = `${message} Using the scripted jump.`;
   }
 
   function clearInput() {
@@ -50,7 +63,11 @@ function startPage() {
     if (pendingDecision) {
       pendingDecision.abort();
       pendingDecision = undefined;
-      decisionOutput.textContent = "Decision canceled.";
+      if (next === "paused" && controller.value === "jev-timing") {
+        useJumpFallback("Decision canceled.");
+      } else {
+        decisionOutput.textContent = "Decision canceled.";
+      }
     }
     mode = next;
     clearInput();
@@ -75,8 +92,13 @@ function startPage() {
     game.reset();
     setMode("ready");
     jevRunId = undefined;
-    decisionPanel.hidden = !usesAsyncDecisions();
+    requestsAttempted = 0;
+    jumpInTicks = undefined;
+    jevMetrics.hidden = controller.value !== "jev" && controller.value !== "jev-timing";
+    decisionPanel.hidden = jevMetrics.hidden && controller.value !== "mock";
     timeoutControl.hidden = controller.value !== "mock";
+    requestCount.textContent = "0";
+    fallbackUsed.textContent = "No";
     decisionOutput.textContent = "—";
   }
   restart.addEventListener("click", resetRun);
@@ -103,6 +125,10 @@ function startPage() {
   function step() {
     if (controller.value === "auto") {
       game.step_scripted();
+    } else if (controller.value === "jev-timing") {
+      const jumpNow = jumpInTicks === 0;
+      game.step(Horizontal.MoveRight, jumpNow);
+      if (jumpInTicks !== undefined) jumpInTicks = jumpNow ? undefined : jumpInTicks - 1;
     } else {
       const left = pressed.has("ArrowLeft");
       const right = pressed.has("ArrowRight");
@@ -131,14 +157,26 @@ function startPage() {
       grounded: game.is_grounded(),
       distanceToGap: game.distance_to_gap() ?? null,
     };
+    const jumpTiming = controller.value === "jev-timing";
     const started = performance.now();
     decisionOutput.textContent = "Waiting for a decision…";
 
     try {
       let result;
-      if (controller.value === "jev") {
+      if (controller.value === "jev" || jumpTiming) {
         jevRunId ??= crypto.randomUUID();
-        result = await requestJevDecision(observation, { signal: request.signal, runId: jevRunId });
+        requestCount.textContent = String(++requestsAttempted);
+        if (jumpTiming) {
+          // If the request fails, run to the last solid tile and jump there.
+          jumpInTicks = observation.distanceToGap - 1;
+          observation.landingStartsAt = bounds[2];
+          observation.jumpReach = jump_reach();
+        }
+        result = await requestJevDecision(observation, {
+          signal: request.signal,
+          runId: jevRunId,
+          strategy: jumpTiming ? "jump_timing" : undefined,
+        });
       } else {
         result = await requestMockDecision(observation, {
           signal: request.signal,
@@ -149,14 +187,25 @@ function startPage() {
       if (pendingDecision !== request) return;
       pendingDecision = undefined;
       const latency = Math.round(performance.now() - started);
-      if (result.kind === "timeout") {
-        setMode("paused");
-        decisionOutput.textContent = `Timed out after ${latency} ms. No action applied.`;
+      if (result.kind === "timeout" || result.kind === "error") {
+        const message = result.kind === "timeout" ? `Timed out after ${latency} ms.` : result.message;
+        if (jumpTiming) {
+          useJumpFallback(message);
+        } else {
+          setMode("paused");
+          decisionOutput.textContent = `${message} No action applied.`;
+        }
         return;
       }
-      if (result.kind === "error") {
-        setMode("paused");
-        decisionOutput.textContent = result.message;
+      if (jumpTiming) {
+        const match = /^run_(\d)_then_jump$/.exec(result.action);
+        const tiles = match ? Number(match[1]) : -1;
+        if (tiles < 0 || tiles >= observation.distanceToGap) {
+          useJumpFallback("Invalid jump plan.");
+        } else {
+          jumpInTicks = tiles;
+          decisionOutput.textContent = `Run ${tiles} more tile(s), then jump (${latency} ms).`;
+        }
         return;
       }
       switch (result.action) {
@@ -170,8 +219,12 @@ function startPage() {
     } catch (error) {
       if (request.signal.aborted) return;
       pendingDecision = undefined;
-      setMode("paused");
-      decisionOutput.textContent = "Decision failed. No action applied.";
+      if (jumpTiming) {
+        useJumpFallback("Decision failed.");
+      } else {
+        setMode("paused");
+        decisionOutput.textContent = "Decision failed. No action applied.";
+      }
       console.error(error);
     }
   }
@@ -204,7 +257,7 @@ function startPage() {
       lastFrame = now;
       while (mode === "running" && elapsed >= tickMs) {
         elapsed -= tickMs;
-        if (usesAsyncDecisions()) {
+        if (shouldAskForDecision()) {
           void stepWithDecision();
           break;
         }

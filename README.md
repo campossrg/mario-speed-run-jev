@@ -67,7 +67,9 @@ $env:TYPESAFE_API_KEY = Read-Host "TypeSafe API key" -MaskInput
 node web/server.mjs
 ```
 
-Open **http://127.0.0.1:5173**, select **Jev (live API)**, then click **Start** when you're ready to make requests. The browser sends the observation to the local Node server, which keeps the key on the server and calls TypeSafe's Decisions API. Jev chooses an action; Rust still applies it. A straightforward run uses 14 decisions if Jev takes the same route as Auto. The server caps requests at 24 per run and 60 per minute across runs. Pause or Restart cancels waiting in the browser, but already-started provider calls may still count.
+Open **http://127.0.0.1:5173**, select **Jev (live API, per tick)**, then click **Start** when you're ready to make requests. The browser sends the observation to the local Node server, which keeps the key on the server and calls TypeSafe's Decisions API. Jev chooses an action; Rust still applies it. A straightforward run uses 14 decisions if Jev takes the same route as Auto. The server caps requests at 24 per run and 60 per minute across runs. Pause or Restart cancels waiting in the browser, but already-started provider calls may still count.
+
+For fewer calls, select **Jev (jump timing)** instead. The player runs locally, then asks Jev for one plan near the gap: run a chosen number of tiles and jump. Rust applies the plan. If the request fails or is canceled by pausing, the game uses the scripted jump and marks it as a fallback. Compare **Requests attempted**, the fallback indicator, and the win/loss status with the per-tick mode. The jump-timing mode has a server cap of one request per run for this one-gap level.
 
 Run the offline JavaScript tests with `node --test web/*.test.mjs`. They don't need a real key. When done playing, stop the server with Ctrl+C and run `Remove-Item Env:TYPESAFE_API_KEY` if you want to clear the key from that shell.
 

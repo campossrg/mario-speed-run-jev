@@ -26,6 +26,42 @@ function validObservation(o) {
     && (o.distanceToGap === null || integerIn(o.distanceToGap, 1, 64));
 }
 
+function validJumpGeometry({ x, grounded, distanceToGap, landingStartsAt, jumpReach }) {
+  return grounded && distanceToGap >= 2 && distanceToGap <= 4
+    && Number.isInteger(landingStartsAt) && landingStartsAt > x + distanceToGap && landingStartsAt <= 32
+    && Number.isInteger(jumpReach) && jumpReach >= 1 && jumpReach <= 32;
+}
+
+function buildDecision(observation, jumpTiming) {
+  const { x, y, grounded, distanceToGap, landingStartsAt, jumpReach } = observation;
+  const state = { x, y, grounded, distanceToGap };
+
+  if (jumpTiming) {
+    const criteria = {};
+    for (let tiles = 0; tiles < distanceToGap; tiles++) {
+      criteria[`run_${tiles}_then_jump`] = `Run right ${tiles} more tiles, then jump right.`;
+    }
+    return {
+      state: { ...state, landingStartsAt, jumpReach, gapWidth: landingStartsAt - x - distanceToGap },
+      instructions: "Pick a plan that lands on the far platform. Jump reach is how many tiles the player moves to the right by the time the jump returns to platform height. Compare the projected landing position with landingStartsAt and prefer the plan with more clearance beyond the near edge of the far platform.",
+      criteria,
+    };
+  }
+
+  const criteria = {
+    run_right: "Move one tile right without starting a jump.",
+    idle: "Wait one tick without moving horizontally; gravity still applies.",
+  };
+  if (grounded && distanceToGap !== null) {
+    criteria.jump_right = "Start a jump now while moving right. Use this at the last solid tile before the gap.";
+  }
+  return {
+    state,
+    instructions: "Move toward the finish on the right. distanceToGap is the number of tiles until the first missing tile, or null once no gap is ahead. Run right until grounded one tile from the gap, then jump right. If jump_right is unavailable, choose run_right.",
+    criteria,
+  };
+}
+
 export function createJevHandler({ apiKey, fetchImpl = fetch, timeoutMs = 3000, callsPerRun = 24 } = {}) {
   const runs = new Map();
   let windowStart = 0;
@@ -48,8 +84,11 @@ export function createJevHandler({ apiKey, fetchImpl = fetch, timeoutMs = 3000, 
     } catch {
       return sendJson(res, 400, { error: "invalid_request" });
     }
+    const jumpTiming = body?.strategy === "jump_timing";
     if (typeof body?.runId !== "string" || !runIdPattern.test(body.runId)
-      || !validObservation(body.observation)) {
+      || (body.strategy !== undefined && !jumpTiming)
+      || !validObservation(body.observation)
+      || (jumpTiming && !validJumpGeometry(body.observation))) {
       return sendJson(res, 400, { error: "invalid_request" });
     }
 
@@ -61,9 +100,10 @@ export function createJevHandler({ apiKey, fetchImpl = fetch, timeoutMs = 3000, 
     for (const [id, run] of runs) {
       if (!run.inFlight && now - run.lastUse >= runLifetime) runs.delete(id);
     }
-    const { runId, observation: { x, y, grounded, distanceToGap } } = body;
-    const run = runs.get(runId) ?? { calls: 0, inFlight: false };
-    if (run.calls >= callsPerRun || callsThisWindow >= 60) {
+    const { runId, observation } = body;
+    const run = runs.get(runId) ?? { calls: 0, inFlight: false, jumpTiming };
+    if (run.jumpTiming !== jumpTiming) return sendJson(res, 400, { error: "invalid_request" });
+    if (run.calls >= (jumpTiming ? 1 : callsPerRun) || callsThisWindow >= 60) {
       return sendJson(res, 429, { error: "request_limit" });
     }
     if (run.inFlight) return sendJson(res, 409, { error: "decision_pending" });
@@ -73,14 +113,7 @@ export function createJevHandler({ apiKey, fetchImpl = fetch, timeoutMs = 3000, 
     runs.set(runId, run);
     callsThisWindow++;
 
-    const criteria = {
-      run_right: "Move one tile right without starting a jump.",
-      idle: "Wait one tick without moving horizontally; gravity still applies.",
-    };
-    if (grounded && distanceToGap !== null) {
-      criteria.jump_right = "Start a jump now while moving right. Use this at the last solid tile before the gap.";
-    }
-
+    const { state, instructions, criteria } = buildDecision(observation, jumpTiming);
     const client = new AbortController();
     const deadline = AbortSignal.timeout(timeoutMs);
     const cancel = () => client.abort();
@@ -93,14 +126,8 @@ export function createJevHandler({ apiKey, fetchImpl = fetch, timeoutMs = 3000, 
         signal: AbortSignal.any([client.signal, deadline]),
         body: JSON.stringify({
           model: "jev-latest",
-          state: JSON.stringify({ x, y, grounded, distanceToGap }),
-          questions: {
-            next_action: {
-              type: "choice",
-              instructions: "Move toward the finish on the right. distanceToGap is the number of tiles until the first missing tile, or null once no gap is ahead. Run right until grounded one tile from the gap, then jump right. If jump_right is unavailable, choose run_right.",
-              criteria,
-            },
-          },
+          state: JSON.stringify(state),
+          questions: { next_action: { type: "choice", instructions, criteria } },
         }),
       });
       if (!response.ok) {
