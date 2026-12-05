@@ -2,7 +2,7 @@
 
 A personal project to learn Rust by building an original, Mario-inspired platformer. The goal is to play a small level with the keyboard first, then let an autoplayer take over. Rust will own the simulation; both controllers will supply inputs to the same game rules.
 
-**Status:** planning and local Rust setup are complete. There is no game to build or run yet.
+**Status:** the native Rust core handles one horizontal movement tick. It can be tested, but there is no playable interface yet.
 
 ## Development setup
 
@@ -28,7 +28,7 @@ cargo fmt --version
 cargo clippy --version
 ```
 
-Once the first Rust crate is committed, run these from the repository root:
+Run these checks from the repository root:
 
 ```text
 cargo fmt --check
