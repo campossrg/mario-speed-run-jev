@@ -7,6 +7,7 @@ const ctx = canvas.getContext("2d");
 const play = document.querySelector("#play");
 const restart = document.querySelector("#restart");
 const speed = document.querySelector("#speed");
+const controller = document.querySelector("#controller");
 const status = document.querySelector("#status");
 
 try {
@@ -54,12 +55,14 @@ function startPage() {
     setMode(mode === "running" ? "paused" : "running");
     if (mode === "running") canvas.focus();
   });
-  restart.addEventListener("click", () => {
+  function resetRun() {
     game.reset();
     setMode("ready");
-  });
+  }
+  restart.addEventListener("click", resetRun);
+  controller.addEventListener("change", resetRun);
   window.addEventListener("keydown", (event) => {
-    if (mode !== "running" || !gameKeys.has(event.code)) return;
+    if (mode !== "running" || controller.value !== "manual" || !gameKeys.has(event.code)) return;
     if (event.target instanceof HTMLSelectElement) return;
     // Keep Space available to activate controls when using keyboard navigation.
     if (event.code === "Space" && event.target instanceof HTMLButtonElement) return;
@@ -78,12 +81,16 @@ function startPage() {
   }
 
   function step() {
-    const left = pressed.has("ArrowLeft");
-    const right = pressed.has("ArrowRight");
-    const direction = left === right ? Horizontal.Idle
-      : left ? Horizontal.MoveLeft : Horizontal.MoveRight;
-    game.step(direction, jumpQueued);
-    jumpQueued = false;
+    if (controller.value === "auto") {
+      game.step_scripted();
+    } else {
+      const left = pressed.has("ArrowLeft");
+      const right = pressed.has("ArrowRight");
+      const direction = left === right ? Horizontal.Idle
+        : left ? Horizontal.MoveLeft : Horizontal.MoveRight;
+      game.step(direction, jumpQueued);
+      jumpQueued = false;
+    }
     const outcome = game.status();
     if (outcome === RunStatus.Won) setMode("won");
     if (outcome === RunStatus.Lost) setMode("lost");
@@ -126,5 +133,6 @@ function startPage() {
 
   setMode("ready");
   restart.disabled = false;
+  controller.disabled = false;
   requestAnimationFrame(frame);
 }

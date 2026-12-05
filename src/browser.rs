@@ -1,6 +1,8 @@
 //! Thin WebAssembly adapter: keyboard and drawing stay in JavaScript.
 
-use super::{Action, FINISH_X, Game, Horizontal, PLATFORMS, RunStatus};
+use super::{
+    Action, FINISH_X, Game, Horizontal, PLATFORMS, RunStatus, controller::scripted_action,
+};
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
@@ -19,6 +21,11 @@ impl BrowserGame {
             horizontal,
             jump_pressed,
         });
+    }
+
+    pub fn step_scripted(&mut self) {
+        let action = scripted_action(&self.0);
+        self.0.step(action);
     }
 
     pub fn reset(&mut self) {

@@ -56,4 +56,4 @@ Jev mode only: browser --> application server --> TypeSafe Jev
 | 3 — Controller integration | Shared controller API, mock decisions, and telemetry | Simulate slow, malformed, and out-of-order replies; verify stale replies cannot affect a restarted run. |
 | 4 — Jev | Server adapter, step mode, and bounded live mode | Run a capped provider smoke test, then compare live speeds against scripted and step-mode results. |
 
-**Current milestone:** native Rust rules and a locally playable Canvas/Wasm version are in place. See [README.md](README.md) for build commands. Next, add a scripted controller and Manual/Auto switch; keep Jev and React out until they are needed.
+**Current milestone:** the Canvas/Wasm level supports Manual and scripted Auto play. See [README.md](README.md) for build commands. The scripted controller is an offline baseline for the later Jev integration.

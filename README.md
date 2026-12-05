@@ -2,7 +2,7 @@
 
 A personal project to learn Rust by building an original, Mario-inspired platformer. The goal is to play a small level with the keyboard first, then let an autoplayer take over. Rust will own the simulation; both controllers will supply inputs to the same game rules.
 
-**Status:** the first level is playable locally in the browser with the keyboard. Scripted autoplay and Jev are not connected yet.
+**Status:** the first level supports keyboard play and scripted autoplay in the browser. Jev is not connected yet.
 
 ## Development setup
 
@@ -50,7 +50,7 @@ node web/server.mjs
 
 The first two commands are one-time setup. The CLI version must match the Rust dependency in `Cargo.toml`. On Windows without an external compiler, the [official prebuilt wasm-bindgen 0.2.130 release](https://github.com/wasm-bindgen/wasm-bindgen/releases/tag/0.2.130) is an alternative to building the CLI with Cargo; put `wasm-bindgen.exe` on your user PATH. The generated `web/pkg/` directory is not tracked. After editing Rust, rerun the build and binding commands, then reload the browser.
 
-Open **http://127.0.0.1:5173**, click **Start**, use the arrow keys to move, and tap **Space** to jump. Land at the flag to win. Try **0.5×** if you want more time to line up the jump.
+Open **http://127.0.0.1:5173**, click **Start**, use the arrow keys to move, and tap **Space** to jump. Land at the flag to win. Try **0.5×** if you want more time to line up the jump. To watch the script take over, select **Auto** and click **Start**. Switching controllers resets the run but preserves the speed.
 
 ## Learning roadmap
 

@@ -12,6 +12,9 @@ use wasm_bindgen::prelude::*;
 #[cfg(target_arch = "wasm32")]
 mod browser;
 
+#[cfg(any(test, target_arch = "wasm32"))]
+mod controller;
+
 struct Platform {
     left: i32,
     right: i32,
@@ -84,6 +87,10 @@ impl Game {
         *self = Self::default();
     }
 
+    fn is_grounded(&self) -> bool {
+        self.player_y == PLATFORM_Y && self.vertical_velocity == 0 && has_platform_at(self.player_x)
+    }
+
     /// Advances the simulation by one tick, unless the run has already ended.
     pub fn step(&mut self, action: Action) {
         if self.status != RunStatus::Playing {
@@ -91,9 +98,7 @@ impl Game {
         }
 
         let previous_y = self.player_y;
-        let grounded = previous_y == PLATFORM_Y
-            && self.vertical_velocity == 0
-            && has_platform_at(self.player_x);
+        let grounded = self.is_grounded();
 
         match action.horizontal {
             Horizontal::Idle => {}

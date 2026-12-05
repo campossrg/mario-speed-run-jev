@@ -15,13 +15,19 @@
 <body>
   <main>
     <h1>Gap Run</h1>
-    <p>Use the arrow keys to move and Space to jump. Land at the flag.</p>
+    <p>Move with the arrow keys and jump with Space, or choose Auto to watch the scripted player. Land at the flag.</p>
     <canvas id="level" width="760" height="420" tabindex="0" aria-label="Platformer level">
       This game requires Canvas.
     </canvas>
     <div class="controls">
       <button id="play" disabled>Start</button>
       <button id="restart" disabled>Restart</button>
+      <label>Controller
+        <select id="controller" disabled>
+          <option value="manual">Manual</option>
+          <option value="auto">Auto</option>
+        </select>
+      </label>
       <label>Speed
         <select id="speed">
           <option value="0.25">0.25×</option>
