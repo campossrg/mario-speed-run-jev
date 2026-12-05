@@ -4,6 +4,7 @@ import { createJevHandler } from "./jev.mjs";
 
 const assets = new Map([
   ["/", ["index.html", "text/html; charset=utf-8"]],
+  ["/arcade.css", ["arcade.css", "text/css; charset=utf-8"]],
   ["/game.js", ["game.js", "text/javascript; charset=utf-8"]],
   ["/decisions.mjs", ["decisions.mjs", "text/javascript; charset=utf-8"]],
   ["/runs.mjs", ["runs.mjs", "text/javascript; charset=utf-8"]],

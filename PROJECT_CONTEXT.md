@@ -1,19 +1,14 @@
-# Mario Speed Run Jev — Project Context
+# Gap Run — Project Context
 
 ## Goal
 
-Learn Rust by building a one-level, browser-based, Mario-inspired platformer that can be played manually or by TypeSafe Jev. Rust owns the game rules; Jev chooses inputs like a player. Start with original geometry and placeholder shapes. Don't use Nintendo ROMs, sprites, music, or branding in a published build.
+Learn Rust by building an original browser platformer playable manually or with TypeSafe Jev. Rust owns the game rules; Jev chooses inputs like a player. The game uses original artwork and audio.
 
-## Research and references
+## Technical references
 
-GitHub repository searches for Mario, Super Mario, and Jev under `midudev` did not surface a workshop repo. This is not proof that none exists: it could be under another account or name, or linked from the workshop itself. [Super Midu Bros](https://github.com/SoliderAlejandroESP/super-midu-bros) describes itself as a project following Midudev's Twitch classes; it isn't a verified match for the Jev workshop. If the recording or event link becomes available, check its description and linked materials.
-
-| Reference | What to learn from it | Reuse note |
-| --- | --- | --- |
-| [Mario / Jev Lab](https://github.com/hejuntt1014/mario-jev-lab) | Closest prototype: Phaser rendering, human/AI control, text-based observations, and decision telemetry. | The README identifies noncommercial and share-alike restrictions from upstream. Study the design rather than copying the code/assets. |
-| [TypeSafe Mario AI](https://github.com/GunaTeja777/typesafe-mario-ai) | TypeScript/Canvas simulation, offline decision path, and provider/latency dashboard. | Its README says there is no license file. Don't assume reuse permission. Do not copy its browser API-key pattern. |
-| [Jev plays Super Mario Bros](https://github.com/VBS2004/jev-plays-super-mario-bros) | Structured state and code-calculated geometry instead of screenshots. | Uses an emulator; not the starting point for our Rust physics or level assets. |
-| [Rust/Wasm Game of Life](https://github.com/rustwasm/wasm_game_of_life) | A small example of JavaScript driving a Rust simulation and drawing it on Canvas. | Archived. Use the current [wasm-bindgen guide](https://rustwasm.github.io/docs/wasm-bindgen/) for tooling. |
+- [wasm-bindgen guide](https://rustwasm.github.io/docs/wasm-bindgen/) for the Rust/JavaScript boundary.
+- [Rust/Wasm Game of Life](https://github.com/rustwasm/wasm_game_of_life) for a small archived example of a JavaScript Canvas driving a Rust simulation.
+- [Godot 2D platformer demo](https://github.com/godotengine/godot-demo-projects/tree/master/2d/platformer) for reference on level design and movement, not as our implementation.
 
 ## MVP requirements
 
@@ -21,7 +16,7 @@ GitHub repository searches for Mario, Super Mario, and Jev under `midudev` did n
 - Centered game viewport and controls for Start, Pause/Resume, Restart, and speed (`0.25×`, `0.5×`, `1×`). Restart resets game state and clears pending decisions.
 - Keyboard, scripted, and eventually Jev controllers use the same action interface. Start with `idle`, `run_right`, and `jump_right` for automation; define explicitly how long each action is held and when jumping is legal.
 - A decision panel shows chosen action, round-trip latency, and whether it was applied, timed out, or discarded. Show run outcome and simulated elapsed time; keep wall-clock time separate for fair speed comparisons.
-- Manual and scripted play work without an API account. Multiplayer, enemies, full Mario mechanics, and a leaderboard are out of scope initially.
+- Manual and scripted play work without an API account. Multiplayer, enemies, advanced mechanics, and a leaderboard were out of scope for the initial prototype.
 
 ## Architecture
 
@@ -56,4 +51,21 @@ Jev mode only: browser --> application server --> TypeSafe Jev
 | 3 — Controller integration | Shared controller API, mock decisions, and telemetry | Simulate slow, malformed, and out-of-order replies; verify stale replies cannot affect a restarted run. |
 | 4 — Jev | Server adapter, step mode, and bounded live mode | Run a capped provider smoke test, then compare live speeds against scripted and step-mode results. |
 
-**Current milestone:** three practice courses plus six campaign stages across three worlds. Rust owns deterministic enemies, hazards, platform motion, boss phases, and checkpoint state. The browser renders original sprites and physics previews, and stores progression and time-trial records separately. Jev can plan for a gap or encounter, with one request per decision point and a hard run budget. See [README.md](README.md) for how to play and compare runs.
+## Current handoff
+
+This file records the state of both folders. The scope and references above describe the original MVP; the shipped game has since expanded into a campaign. The aim is still to learn Rust with a playable project. Prefer substantial playable milestones, a short technical walkthrough, and explicit approval before committing reviewed changes.
+
+### Gap Run — main project
+
+- Folder: `C:\Users\somp\Documents\projects\mario-speed-run-jev`. Run `node web/server.mjs` and open `http://127.0.0.1:5173`. Native Rust was configured on Windows without admin rights using Rustup’s `x86_64-pc-windows-gnullvm` toolchain and the user-scoped `CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_LINKER=rust-lld` setting. Wasm builds use `wasm32-unknown-unknown` and matching `wasm-bindgen` bindings; see [README.md](README.md).
+- The first crate added fixed-tick movement, gravity, jumping, platforms, and win/loss. Browser play uses the same Rust engine via Wasm. Manual, scripted Auto, and Mock AI work offline. The Node adapter calls Jev only in live modes, reads `TYPESAFE_API_KEY` from its environment, and validates replies. The user confirmed the early live and one-request gap modes worked; development tests use stubs rather than spend credits.
+- `eaf1799` added the TypeSafe adapter; `189175a` added a one-request jump plan; `6de9ff1` added courses, timed races, personal bests, and deterministic replays. `2e3062f` is the committed six-stage campaign baseline: three practice courses, six campaign stages, enemies, platform hazards, switches/keys, a two-phase boss, checkpoints, and unlocks. The Decision Overlay draws velocity, gravity, and a preview computed from a cloned Rust state. Jev can request one plan per gap or encounter, with a run cap and labeled fallback. The committed campaign passed 16 Rust tests, 14 JavaScript tests, and an Edge smoke test in which Auto cleared all six stages.
+- **Modern visual pass:** a responsive UI, an original vector atlas with a visor-wearing courier, distinct enemy poses, and shielded/vulnerable boss states, plus three illustrated environments. The local screenshot/sprite picker was removed. The main project’s original work is under MIT (Sergio Campos). There is no reference artwork in the main project.
+
+### Mario Test — separate local copy
+
+- Folder: `C:\Users\somp\Documents\projects\mario-test-speed-run-jev`. Created from the committed `2e3062f` campaign so it does not depend on the main project’s uncommitted visual work. Run `node web/server.mjs` from this folder and open `http://127.0.0.1:5174`; it can run alongside Gap Run. Wasm is already built locally.
+- The runner automatically uses one still pose cropped from the provided All-Stars screenshot. The game reuses that pose in motion because the screenshot is not an animation sheet. The PNG is in Git-ignored `.private/runner.png` and is served only by the loopback test server. Without it, the renderer falls back to the original runner. The rest of the artwork, sounds, mechanics, and campaign come from the committed baseline.
+- No standalone `LICENSE`, Git repository, or remote was created for the test copy. Existing dependency terms still apply. Keep `.private/` and credentials out of Git. Verified the pose at rest and in motion, an Auto campaign clear in Edge, and the copied Rust and JavaScript tests. No live Jev calls were made.
+
+**Resume here:** try the modern art in Auto or Time Trial, then decide on the next gameplay milestone. Keep the two folders independent.

@@ -10,6 +10,8 @@ const audio = raceAudio();
 const raceMode = element("race-mode");
 const overlay = element("overlay");
 const play = element("play");
+const arcadeStart = element("arcade-start");
+const titleScreen = element("title-screen");
 const restart = element("restart");
 const speed = element("speed");
 const controller = element("controller");
@@ -43,6 +45,12 @@ const encounterPlans = {
 const directions = [Horizontal.Idle, Horizontal.MoveRight, Horizontal.MoveLeft];
 const actionDirections = { idle: Horizontal.Idle, run_right: Horizontal.MoveRight, jump_right: Horizontal.MoveRight };
 const seconds = (ms) => `${(ms / 1000).toFixed(3)} s`;
+const scoreDigits = (value, digits) => String(value).padStart(digits, "0");
+const worldCode = (course) => {
+  const stage = campaignStages.indexOf(course);
+  return stage < 0 ? `P-${["tutorial", "precision", "summit"].indexOf(course) + 1}`
+    : `${Math.floor(stage / 2) + 1}-${stage % 2 + 1}`;
+};
 
 try {
   await init();
@@ -107,6 +115,8 @@ function startPage() {
 
   function setMode(next, message) {
     mode = next;
+    titleScreen.hidden = next !== "ready";
+    status.dataset.mode = next;
     pressed.clear();
     jumpQueued = false;
     elapsed = 0;
@@ -139,8 +149,8 @@ function startPage() {
     encounterInputs = [];
     decisionTarget = overlaySource = overlayLabel = currentAuto = previewState = undefined;
     element("stage-info").textContent = stageInfo[activeCourse] ?? "Practice course — reach the flag as quickly as you can.";
-    element("coins").hidden = !campaignStages.includes(activeCourse);
-    element("coin-count").textContent = String(game.coins());
+    element("world-code").textContent = worldCode(activeCourse);
+    updateScore();
     tape = [];
     plannedGaps.clear();
     plan = undefined;
@@ -179,6 +189,7 @@ function startPage() {
       canvas.focus();
     } else start();
   });
+  arcadeStart.addEventListener("click", () => play.click());
   restart.addEventListener("click", () => start(replay));
   course.addEventListener("change", () => reset());
   controller.addEventListener("change", () => {
@@ -198,7 +209,7 @@ function startPage() {
   window.addEventListener("keydown", (event) => {
     if (mode !== "running" || replay || controller.value !== "manual") return;
     if (!["ArrowLeft", "ArrowRight", "Space"].includes(event.code)) return;
-    if (event.target instanceof HTMLSelectElement) return;
+    if (event.target instanceof HTMLSelectElement || event.target instanceof HTMLInputElement) return;
     if (event.code === "Space" && event.target instanceof HTMLButtonElement) return;
     event.preventDefault();
     pressed.add(event.code);
@@ -279,14 +290,22 @@ function startPage() {
     renderHistory();
   }
 
+  function updateScore() {
+    const coins = game.coins();
+    element("coin-count").textContent = scoreDigits(coins, 2);
+    element("points").textContent = scoreDigits(coins * 100, 6);
+  }
+
   function applyTick(direction, jump) {
     if (!replay) tape.push(directions.indexOf(direction) * 2 + Number(jump));
     if (jump && game.is_grounded()) audio.jump();
     const coins = game.coins();
     game.step(direction, jump);
-    if (game.coins() !== coins) audio.coin();
+    if (game.coins() !== coins) {
+      audio.coin();
+      updateScore();
+    }
     audio.tick(game.ticks());
-    element("coin-count").textContent = String(game.coins());
     timer.textContent = seconds(game.ticks() * tickMs);
     if (game.status() === RunStatus.Won) finishRun("won");
     else if (game.status() === RunStatus.Lost) finishRun("lost");
@@ -512,6 +531,6 @@ function startPage() {
   audio.mute(element("muted").checked);
   reset();
   renderHistory();
-  for (const control of [play, restart, controller, course, raceMode]) control.disabled = false;
+  for (const control of [play, arcadeStart, restart, controller, course, raceMode]) control.disabled = false;
   requestAnimationFrame(frame);
 }

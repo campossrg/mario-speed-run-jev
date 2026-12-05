@@ -3,104 +3,128 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Gap Run — Speedrun Lab</title>
-  <style>
-    :root { color-scheme: dark; font: 1rem system-ui, sans-serif; color: #e2e8f0; background: #0f172a; }
-    body { margin: 2rem 1rem; }
-    main { max-width: 900px; margin: auto; }
-    h1 { margin-bottom: .25rem; }
-    h2 { font-size: 1.15rem; }
-    .controls, .hud, .record { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
-    .controls, .hud { margin: 1rem 0; }
-    .hud { justify-content: space-between; font-variant-numeric: tabular-nums; }
-    canvas { display: block; width: 100%; background: #1e293b; border-radius: .5rem; }
-    button, select { font: inherit; padding: .4rem; }
-    button:not(:disabled) { cursor: pointer; }
-    section { border-top: 1px solid #475569; margin-top: 1rem; }
-    .record { margin-block: .6rem; }
-    .muted { color: #a5b4cb; }
-  </style>
+  <meta name="theme-color" content="#101524">
+  <title>Gap Run — Skyline Racing</title>
+  <link rel="stylesheet" href="./arcade.css">
 </head>
 <body>
-  <main>
-    <h1>Gap Run — Speedrun Lab</h1>
-    <p class="muted">Race a course yourself or watch a controller. Arrow keys move; Space jumps.</p>
-    <div class="controls">
-      <label>Mode
-        <select id="race-mode" disabled>
-          <option value="trial">Time Trial</option>
-          <option value="campaign">Campaign</option>
-        </select>
-      </label>
-      <label>Course
-        <select id="course" disabled>
-          <option value="tutorial">Tutorial</option>
-          <option value="precision">Precision</option>
-          <option value="summit">Summit</option>
-          <optgroup label="Greenwood">
-            <option value="meadow">1 · Slime Meadow</option>
-            <option value="canopy">2 · Canopy Trestle</option>
-          </optgroup>
-          <optgroup label="Crystal Caverns">
-            <option value="grotto">3 · Bat Grotto</option>
-            <option value="vault">4 · Crystal Vault</option>
-          </optgroup>
-          <optgroup label="Clockwork Castle">
-            <option value="foundry">5 · Falling Foundry</option>
-            <option value="throne">6 · Clockwork Throne</option>
-          </optgroup>
-        </select>
-      </label>
-      <label>Controller
-        <select id="controller" disabled>
-          <option value="manual">Manual</option>
-          <option value="auto">Auto</option>
-          <option value="mock">Mock AI</option>
-          <option value="jev-timing">Jev (critical decisions)</option>
-          <option value="jev">Jev (per tick)</option>
-        </select>
-      </label>
-      <label>Speed
-        <select id="speed">
-          <option value="0.25">0.25×</option>
-          <option value="0.5">0.5×</option>
-          <option value="1" selected>1×</option>
-        </select>
-      </label>
-      <button id="play" disabled>Start race</button>
-      <button id="restart" disabled>Quick retry</button>
-      <button id="checkpoint" hidden>Retry checkpoint</button>
-      <button id="next-stage" hidden>Next stage</button>
+  <main class="shell">
+    <header class="masthead">
+      <div class="brand">
+        <span class="brand-icon" aria-hidden="true">↗</span>
+        <div><h1>Gap Run</h1><p>Skyline racing &amp; speedrun lab</p></div>
+      </div>
+      <p class="edition"><span aria-hidden="true"></span> Rust + WebAssembly</p>
+    </header>
+
+    <div class="workspace">
+      <section class="cabinet" aria-label="Game screen">
+        <div class="marquee"><span>SKYLINE CIRCUIT</span><span>TRACK VIEW</span></div>
+        <div class="scoreboard" aria-label="Race scoreboard">
+          <span class="score-cell"><span>Score</span><output id="points" aria-live="off">000000</output></span>
+          <span id="coins" class="score-cell"><span>Coins</span><output id="coin-count" aria-live="off">00</output></span>
+          <span class="score-cell"><span>World</span><output id="world-code" aria-live="off">P-1</output></span>
+          <span class="score-cell"><span>Time</span><output id="timer" aria-live="off">0.000 s</output></span>
+        </div>
+        <div class="viewport">
+          <canvas id="level" width="900" height="385" tabindex="0" aria-label="Platformer race course">
+            This game requires Canvas.
+          </canvas>
+          <div class="title-screen" id="title-screen" hidden>
+            <div class="title-plaque" aria-hidden="true">
+              <span>THE RELAY IS OPEN</span>
+              <strong>Gap Run<span aria-hidden="true">.</span></strong>
+            </div>
+            <button type="button" class="arcade-start" id="arcade-start" disabled>Start race <span aria-hidden="true">▶</span></button>
+          </div>
+        </div>
+        <div class="cabinet-footer">
+          <span id="status" class="status-pill" role="status">Loading Rust game…</span>
+          <span class="keyboard"><kbd>←</kbd> <kbd>→</kbd> Move <span aria-hidden="true">·</span> <kbd>Space</kbd> Jump</span>
+        </div>
+      </section>
+
+      <section class="panel setup" aria-labelledby="setup-title">
+        <div class="eyebrow">Pick your run</div>
+        <h2 id="setup-title">Race setup</h2>
+        <div class="fields">
+          <label>Mode
+            <select id="race-mode" disabled>
+              <option value="trial">Time Trial</option>
+              <option value="campaign">Campaign</option>
+            </select>
+          </label>
+          <label>Course
+            <select id="course" disabled>
+              <option value="tutorial">Tutorial</option>
+              <option value="precision">Precision</option>
+              <option value="summit">Summit</option>
+              <optgroup label="Greenwood">
+                <option value="meadow">1 · Slime Meadow</option>
+                <option value="canopy">2 · Canopy Trestle</option>
+              </optgroup>
+              <optgroup label="Crystal Caverns">
+                <option value="grotto">3 · Bat Grotto</option>
+                <option value="vault">4 · Crystal Vault</option>
+              </optgroup>
+              <optgroup label="Clockwork Castle">
+                <option value="foundry">5 · Falling Foundry</option>
+                <option value="throne">6 · Clockwork Throne</option>
+              </optgroup>
+            </select>
+          </label>
+          <label>Controller
+            <select id="controller" disabled>
+              <option value="manual">Manual</option>
+              <option value="auto">Auto</option>
+              <option value="mock">Mock AI</option>
+              <option value="jev-timing">Jev (critical decisions)</option>
+              <option value="jev">Jev (per tick)</option>
+            </select>
+          </label>
+          <label>Speed
+            <select id="speed">
+              <option value="0.25">0.25×</option>
+              <option value="0.5">0.5×</option>
+              <option value="1" selected>1×</option>
+            </select>
+          </label>
+        </div>
+        <p id="stage-info" class="stage-info"></p>
+        <div class="actions">
+          <button type="button" class="primary" id="play" disabled>Start race</button>
+          <button type="button" id="restart" disabled>Quick retry</button>
+          <button type="button" id="checkpoint" hidden>Retry checkpoint</button>
+          <button type="button" id="next-stage" hidden>Next stage</button>
+        </div>
+        <div class="preferences">
+          <label><input id="overlay" type="checkbox"> Decision overlay</label>
+          <label><input id="muted" type="checkbox" checked> Mute music and effects</label>
+          <p>Blue: velocity · gray: gravity · dashed: preview</p>
+        </div>
+      </section>
     </div>
-    <p id="stage-info" class="muted"></p>
-    <div class="controls">
-      <label><input id="overlay" type="checkbox"> Decision overlay</label>
-      <label><input id="muted" type="checkbox" checked> Mute music and effects</label>
-      <span class="muted">Overlay: blue = velocity · gray = gravity · dashed = preview</span>
+
+    <div class="race-details">
+      <section class="panel" id="decision-panel" hidden aria-label="AI decision telemetry">
+        <div class="eyebrow">Controller feed</div>
+        <h2>AI decisions</h2>
+        <label id="timeout-control" hidden><input id="simulate-timeout" type="checkbox"> Simulate timeout</label>
+        <p>Latest: <output id="decision" aria-live="off">—</output></p>
+        <p id="jev-metrics" hidden>Requests attempted: <span id="request-count">0</span> · Scripted fallbacks: <span id="fallback-count">0</span></p>
+        <ol id="decision-log" hidden></ol>
+      </section>
+      <section class="panel results" aria-labelledby="results-title">
+        <div class="eyebrow">Race records</div>
+        <h2 id="results-title">Results</h2>
+        <p id="result">Finish a race to see your result.</p>
+        <div class="record personal"><span id="personal-best">No personal best yet.</span><button type="button" id="replay-best" disabled>Replay best</button></div>
+        <h3>Recent runs</h3>
+        <p id="storage-note" class="muted" hidden>Browser storage is unavailable. Results will be kept only while this page is open.</p>
+        <ol id="recent"></ol>
+      </section>
     </div>
-    <canvas id="level" width="900" height="385" tabindex="0" aria-label="Platformer race course">
-      This game requires Canvas.
-    </canvas>
-    <div class="hud">
-      <span id="status" role="status">Loading Rust game…</span>
-      <span id="coins" hidden>Coins: <output id="coin-count" aria-live="off">0</output></span>
-      <span>Simulated time: <output id="timer" aria-live="off">0.000 s</output></span>
-    </div>
-    <section id="decision-panel" hidden aria-label="AI decision telemetry">
-      <h2>AI decisions</h2>
-      <label id="timeout-control" hidden><input id="simulate-timeout" type="checkbox"> Simulate timeout</label>
-      <p>Latest: <output id="decision" aria-live="off">—</output></p>
-      <p id="jev-metrics" hidden>Requests attempted: <span id="request-count">0</span> · Scripted fallbacks: <span id="fallback-count">0</span></p>
-      <ol id="decision-log" hidden></ol>
-    </section>
-    <section aria-label="Race results">
-      <h2>Results</h2>
-      <p id="result">Finish a race to see your result.</p>
-      <div class="record"><span id="personal-best">No personal best yet.</span><button id="replay-best" disabled>Replay best</button></div>
-      <h2>Recent runs</h2>
-      <p id="storage-note" class="muted" hidden>Browser storage is unavailable. Results will be kept only while this page is open.</p>
-      <ol id="recent"></ol>
-    </section>
+    <footer class="site-footer">An independent Rust learning project with original art and audio.</footer>
   </main>
   <script type="module" src="./game.js"></script>
 </body>

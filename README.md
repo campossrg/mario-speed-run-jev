@@ -1,8 +1,8 @@
-# Mario Speed Run Jev
+# Gap Run
 
-A personal project to learn Rust by building an original, Mario-inspired platformer. The goal is to play a small level with the keyboard first, then let an autoplayer take over. Rust will own the simulation; both controllers will supply inputs to the same game rules.
+An original browser platformer for learning Rust and WebAssembly. Race with the keyboard or watch an automated controller tackle the same courses. Rust owns the game rules; every controller supplies inputs to the same simulation.
 
-**Status:** six campaign stages and three practice courses, with animated pixel art, encounters, a decision overlay, and deterministic time-trial replays.
+**Status:** six campaign stages and three practice courses with original vector artwork, a decision overlay, and deterministic time-trial replays.
 
 ## Development setup
 
@@ -95,4 +95,10 @@ Run the offline JavaScript tests with `node --test web/*.test.mjs`. They don't n
 | Scripted auto | Add a scripted controller and a Manual/Auto switch | Sharing an action interface without coupling controllers to physics |
 | Later: Jev | Let TypeSafe Jev choose from the same actions | Separating external decisions from deterministic game rules |
 
-We'll build the level with original placeholder shapes rather than reuse Nintendo assets or ROMs. See [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) for prototype references, architecture, and scope. See [AGENTS.md](AGENTS.md) for how we work with coding assistants.
+See [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) for prototype references, architecture, and scope, and [AGENTS.md](AGENTS.md) for the development workflow.
+
+## License and learning-purpose notice
+
+This is an independent project for learning Rust, WebAssembly, and game development. Its original code and artwork are released under the [MIT License](LICENSE); third-party material, including dependencies, remains under its own terms.
+
+See [asset sources](web/assets/README.md) for how the original sprites, environments, and audio were made.
