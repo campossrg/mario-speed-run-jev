@@ -1,7 +1,7 @@
 import init, {
   BrowserGame, Horizontal, RunStatus, finish_x, platform_bounds,
 } from "./pkg/game.js";
-import { requestMockDecision } from "./decisions.mjs";
+import { requestJevDecision, requestMockDecision } from "./decisions.mjs";
 
 const canvas = document.querySelector("#level");
 const ctx = canvas.getContext("2d");
@@ -13,6 +13,7 @@ const status = document.querySelector("#status");
 const decisionPanel = document.querySelector("#decision-panel");
 const decisionOutput = document.querySelector("#decision");
 const simulateTimeout = document.querySelector("#simulate-timeout");
+const timeoutControl = document.querySelector("#timeout-control");
 
 try {
   await init();
@@ -34,6 +35,11 @@ function startPage() {
   let elapsed = 0;
   let lastFrame;
   let pendingDecision;
+  let jevRunId;
+
+  function usesAsyncDecisions() {
+    return controller.value === "mock" || controller.value === "jev";
+  }
 
   function clearInput() {
     pressed.clear();
@@ -68,7 +74,9 @@ function startPage() {
   function resetRun() {
     game.reset();
     setMode("ready");
-    decisionPanel.hidden = controller.value !== "mock";
+    jevRunId = undefined;
+    decisionPanel.hidden = !usesAsyncDecisions();
+    timeoutControl.hidden = controller.value !== "mock";
     decisionOutput.textContent = "—";
   }
   restart.addEventListener("click", resetRun);
@@ -112,7 +120,7 @@ function startPage() {
     if (outcome === RunStatus.Lost) setMode("lost");
   }
 
-  async function stepWithMockDecision() {
+  async function stepWithDecision() {
     const request = new AbortController();
     pendingDecision = request;
     elapsed = 0;
@@ -127,10 +135,16 @@ function startPage() {
     decisionOutput.textContent = "Waiting for a decision…";
 
     try {
-      const result = await requestMockDecision(observation, {
-        signal: request.signal,
-        latencyMs: simulateTimeout.checked ? 1000 : 90,
-      });
+      let result;
+      if (controller.value === "jev") {
+        jevRunId ??= crypto.randomUUID();
+        result = await requestJevDecision(observation, { signal: request.signal, runId: jevRunId });
+      } else {
+        result = await requestMockDecision(observation, {
+          signal: request.signal,
+          latencyMs: simulateTimeout.checked ? 1000 : 90,
+        });
+      }
       // A reset or pause invalidates work started for the previous state.
       if (pendingDecision !== request) return;
       pendingDecision = undefined;
@@ -140,7 +154,17 @@ function startPage() {
         decisionOutput.textContent = `Timed out after ${latency} ms. No action applied.`;
         return;
       }
-      game.step(Horizontal.MoveRight, result.action === "jump_right");
+      if (result.kind === "error") {
+        setMode("paused");
+        decisionOutput.textContent = result.message;
+        return;
+      }
+      switch (result.action) {
+        case "idle": game.step(Horizontal.Idle, false); break;
+        case "run_right": game.step(Horizontal.MoveRight, false); break;
+        case "jump_right": game.step(Horizontal.MoveRight, true); break;
+        default: throw new Error("Unrecognized decision action");
+      }
       decisionOutput.textContent = `${result.action} (${latency} ms)`;
       updateOutcome();
     } catch (error) {
@@ -180,8 +204,8 @@ function startPage() {
       lastFrame = now;
       while (mode === "running" && elapsed >= tickMs) {
         elapsed -= tickMs;
-        if (controller.value === "mock") {
-          void stepWithMockDecision();
+        if (usesAsyncDecisions()) {
+          void stepWithDecision();
           break;
         }
         step();
@@ -191,7 +215,7 @@ function startPage() {
     requestAnimationFrame(frame);
   }
 
-  setMode("ready");
+  resetRun();
   restart.disabled = false;
   controller.disabled = false;
   requestAnimationFrame(frame);

@@ -1,5 +1,6 @@
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
+import { createJevHandler } from "./jev.mjs";
 
 const assets = new Map([
   ["/", ["index.html", "text/html; charset=utf-8"]],
@@ -10,7 +11,9 @@ const assets = new Map([
 ]);
 
 const port = Number(process.env.PORT ?? 5173);
+const handleJev = createJevHandler({ apiKey: process.env.TYPESAFE_API_KEY });
 createServer(async (req, res) => {
+  if (req.url === "/api/jev/decision") return handleJev(req, res);
   const asset = assets.get(req.url);
   if (!asset || req.method !== "GET") {
     res.writeHead(404).end();

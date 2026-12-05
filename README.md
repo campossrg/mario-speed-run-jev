@@ -2,7 +2,7 @@
 
 A personal project to learn Rust by building an original, Mario-inspired platformer. The goal is to play a small level with the keyboard first, then let an autoplayer take over. Rust will own the simulation; both controllers will supply inputs to the same game rules.
 
-**Status:** the first level supports keyboard play, scripted autoplay, and a delayed offline Mock AI. Jev is not connected yet.
+**Status:** the browser supports Manual, Auto, and Mock AI offline, plus an optional live TypeSafe Jev controller.
 
 ## Development setup
 
@@ -57,6 +57,19 @@ Open **http://127.0.0.1:5173**, click **Start**, use the arrow keys to move, and
 Select **Mock AI** and click **Start**. The simulation waits for a decision before advancing each tick, and the panel shows the applied action and its latency. Enable **Simulate timeout** to see a delayed reply hit the deadline; the run pauses without applying the action. Uncheck it and click **Resume** to continue. Try **Restart** while a decision is pending to cancel it.
 
 Run the mock request tests with `node --test web/decisions.test.mjs`.
+
+### Play with Jev
+
+Jev makes billable API requests. If `TYPESAFE_API_KEY` is already set in your current PowerShell session, start (or restart) the server from that same terminal. Otherwise, set it without putting the value in your command history:
+
+```powershell
+$env:TYPESAFE_API_KEY = Read-Host "TypeSafe API key" -MaskInput
+node web/server.mjs
+```
+
+Open **http://127.0.0.1:5173**, select **Jev (live API)**, then click **Start** when you're ready to make requests. The browser sends the observation to the local Node server, which keeps the key on the server and calls TypeSafe's Decisions API. Jev chooses an action; Rust still applies it. A straightforward run uses 14 decisions if Jev takes the same route as Auto. The server caps requests at 24 per run and 60 per minute across runs. Pause or Restart cancels waiting in the browser, but already-started provider calls may still count.
+
+Run the offline JavaScript tests with `node --test web/*.test.mjs`. They don't need a real key. When done playing, stop the server with Ctrl+C and run `Remove-Item Env:TYPESAFE_API_KEY` if you want to clear the key from that shell.
 
 ## Learning roadmap
 
