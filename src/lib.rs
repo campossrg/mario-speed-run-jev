@@ -8,12 +8,15 @@ const MAX_TICKS: u32 = 1200;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::*;
 
+mod campaign;
+
 #[cfg(target_arch = "wasm32")]
 mod browser;
 
 #[cfg(any(test, target_arch = "wasm32"))]
 mod controller;
 
+#[derive(Clone, Copy)]
 struct Platform {
     left: i32,
     right: i32,
@@ -38,6 +41,12 @@ pub enum Course {
     Tutorial,
     Precision,
     Summit,
+    Meadow,
+    Canopy,
+    Grotto,
+    Vault,
+    Foundry,
+    Throne,
 }
 
 impl Course {
@@ -50,10 +59,30 @@ impl Course {
             Platform::new(23, 32, 0),
             Platform::new(39, 47, 1),
         ];
+        const MEADOW: &[Platform] = &[Platform::new(-4, 22, 0), Platform::new(27, 38, 0)];
+        const CANOPY: &[Platform] = &[
+            Platform::new(-4, 27, 0),
+            Platform::new(32, 43, 0),
+            Platform::new(47, 58, 0),
+        ];
+        const GROTTO: &[Platform] = &[Platform::new(-4, 32, 0), Platform::new(37, 48, 0)];
+        const VAULT: &[Platform] = &[Platform::new(-4, 43, 0), Platform::new(49, 59, 0)];
+        const FOUNDRY: &[Platform] = &[
+            Platform::new(-4, 14, 0),
+            Platform::new(19, 27, 0),
+            Platform::new(32, 50, 0),
+        ];
+        const THRONE: &[Platform] = &[Platform::new(-4, 48, 0)];
         match self {
             Self::Tutorial => TUTORIAL,
             Self::Precision => PRECISION,
             Self::Summit => SUMMIT,
+            Self::Meadow => MEADOW,
+            Self::Canopy => CANOPY,
+            Self::Grotto => GROTTO,
+            Self::Vault => VAULT,
+            Self::Foundry => FOUNDRY,
+            Self::Throne => THRONE,
         }
     }
 
@@ -113,7 +142,7 @@ pub enum RunStatus {
 }
 
 /// The current simulation state.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Game {
     player_x: i32,
     player_y: i32,
@@ -121,6 +150,12 @@ pub struct Game {
     status: RunStatus,
     course: Course,
     ticks: u32,
+    coins: u32,
+    done_objects: u32,
+    unlocked_gate: bool,
+    checkpoint_reached: bool,
+    collapse_started: Option<u32>,
+    horizontal_delta: i32,
 }
 
 impl Game {
@@ -166,11 +201,25 @@ impl Game {
             .position(|pair| pair[0].contains(self.player_x))
     }
 
-    fn platform_at(&self, x: i32) -> Option<&Platform> {
-        self.course
-            .platforms()
-            .iter()
-            .find(|platform| platform.contains(x))
+    fn platform_at(&self, x: i32) -> Option<Platform> {
+        let index = self.course.platforms().iter().position(|p| p.contains(x))?;
+        self.platform(index)
+    }
+
+    fn platform(&self, index: usize) -> Option<Platform> {
+        let mut p = *self.course.platforms().get(index)?;
+        if matches!(self.course, Course::Canopy) && index == 1 {
+            p.y += ((self.ticks / 6) % 2) as i32;
+        }
+        if matches!(self.course, Course::Foundry)
+            && index == 1
+            && self
+                .collapse_started
+                .is_some_and(|start| self.ticks - start >= 12)
+        {
+            return None;
+        }
+        Some(p)
     }
 
     fn is_grounded(&self) -> bool {
@@ -186,9 +235,13 @@ impl Game {
             return;
         }
 
-        self.ticks += 1;
-        let previous_y = self.player_y;
+        let old_x = self.player_x;
         let grounded = self.is_grounded();
+        self.ticks += 1;
+        if grounded && let Some(p) = self.platform_at(old_x) {
+            self.player_y = p.y;
+        }
+        let previous_y = self.player_y;
 
         match action.horizontal {
             Horizontal::Idle => {}
@@ -203,6 +256,12 @@ impl Game {
         (self.player_y, self.vertical_velocity) =
             advance_vertical(self.player_y, self.vertical_velocity);
 
+        let falling = self.vertical_velocity < 0;
+        self.resolve_objects(old_x, previous_y, falling, action.horizontal);
+        self.horizontal_delta = self.player_x - old_x;
+        if self.status == RunStatus::Lost {
+            return;
+        }
         if let Some(platform) = self.platform_at(self.player_x)
             && self.vertical_velocity < 0
             && previous_y >= platform.y
@@ -210,9 +269,15 @@ impl Game {
         {
             self.player_y = platform.y;
             self.vertical_velocity = 0;
-            if self.player_x >= self.course.finish_x() {
+            if matches!(self.course, Course::Foundry) && (19..=27).contains(&self.player_x) {
+                self.collapse_started.get_or_insert(self.ticks);
+            }
+            if self.player_x >= self.course.finish_x() && self.all_boss_phases_cleared() {
                 self.status = RunStatus::Won;
             }
+        }
+        if self.course.checkpoint().is_some_and(|x| self.player_x >= x) && self.is_grounded() {
+            self.checkpoint_reached = true;
         }
         if self.status == RunStatus::Playing
             && (self.player_y <= FALL_LIMIT || self.ticks >= MAX_TICKS)

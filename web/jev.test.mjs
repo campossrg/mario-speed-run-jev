@@ -147,6 +147,30 @@ test("rejects a plan that would run past the gap before jumping", async t => {
   assert.deepEqual(await result.json(), { error: "invalid_answer" });
 });
 
+test("one live run can mix gaps and encounters with no duplicate calls", async t => {
+  let calls = 0;
+  const post = await start(t, {
+    apiKey: "stub-only",
+    fetchImpl: async (url, { body }) => {
+      calls++;
+      const { state, questions } = JSON.parse(body);
+      if (JSON.parse(state).obstacle) {
+        assert.ok(questions.next_action.criteria.wait_2_then_jump);
+        return answer("wait_2_then_jump");
+      }
+      return answer("run_3_then_jump");
+    },
+  });
+  const encounter = { runId, course: "meadow", strategy: "encounter", observation: {
+    x: 7, y: 0, grounded: true, distanceToGap: 16, encounterId: 0, kind: 1,
+    targetX: 13, targetY: 0, active: true, forecast: [13, 0, 1, 14, 0, 1],
+  } };
+  assert.equal((await post(encounter)).status, 200);
+  assert.equal((await post(encounter)).status, 429);
+  assert.equal((await post({ ...encounter, strategy: "jump_timing", observation: approach })).status, 200);
+  assert.equal(calls, 2);
+});
+
 test("reports a missing key without contacting the provider", async t => {
   const post = await start(t, {
     fetchImpl: async () => assert.fail("provider must not be called"),

@@ -2,7 +2,7 @@
 
 A personal project to learn Rust by building an original, Mario-inspired platformer. The goal is to play a small level with the keyboard first, then let an autoplayer take over. Rust will own the simulation; both controllers will supply inputs to the same game rules.
 
-**Status:** three speedrun courses with Manual, Auto, Mock AI, and two live Jev modes. Replays and personal bests stay in your browser.
+**Status:** six campaign stages and three practice courses, with animated pixel art, encounters, a decision overlay, and deterministic time-trial replays.
 
 ## Development setup
 
@@ -54,6 +54,16 @@ Open **http://127.0.0.1:5173**, choose **Tutorial**, **Precision**, or **Summit*
 
 Results show simulated time (ticks × 125 ms) and wall time (from the end of the countdown, including pauses and AI waits). **Quick retry** restarts the selected course. The browser stores recent runs and the fastest unassisted win for each course/controller pair. Click **Replay** to run the stored inputs through Rust again, without any API requests. A fastest run that used a scripted fallback appears in history but doesn't count as a personal best.
 
+### Campaign and decision overlay
+
+Choose **Campaign** → **Slime Meadow** to start. Clear stages to unlock the next one or choose **Time Trial** to try any stage directly. In Campaign, reaching a checkpoint unlocks **Retry checkpoint** after a loss. Checkpoint runs don't compete with full time trials.
+
+- **Greenwood:** patrolling slimes, a moving trestle, and a switch that opens a shortcut.
+- **Crystal Caverns:** flying bats, spikes, a key, and a timed gate.
+- **Clockwork Castle:** a collapsing platform and a two-phase boss. Stomp the boss from above when the armor is bright.
+
+Auto, Mock AI, and Jev turn on the **Decision overlay** by default. Blue is the runner's actual velocity, gray is gravity, the outline marks the target, and the dashed trajectory is a preview from a cloned Rust state. The label distinguishes local Auto, a Jev plan, and a fallback. Uncheck **Mute music and effects** for sound. See [asset sources](web/assets/README.md).
+
 ### Try the mock AI
 
 Select **Mock AI** and click **Start race**. The simulation waits for a decision before advancing each tick, and the panel shows the applied action and its latency. Enable **Simulate timeout** to see a delayed reply hit the deadline; the run pauses without applying the action. Uncheck it and click **Resume** to continue. Try **Quick retry** while a decision is pending to cancel it and restart the race.
@@ -69,7 +79,7 @@ $env:TYPESAFE_API_KEY = Read-Host "TypeSafe API key" -MaskInput
 node web/server.mjs
 ```
 
-Select **Jev (one plan per gap)** to run locally between gaps and ask Jev for a jump plan near each one. The Node server keeps the key and sends the relevant landing geometry to TypeSafe's Decisions API. Jev chooses how long to run before jumping; Rust applies the plan. A complete run attempts one request on Tutorial or Precision and three on Summit. If a request fails or is canceled by pausing, the game uses a scripted jump and marks that fallback in the decision log and results. A valid but poorly timed plan can still lose.
+Select **Jev (critical decisions)** to move locally and ask Jev only for a plan near a gap or encounter. The Node server sends landing geometry or a short forecast of the obstacle's movement and vulnerability. Jev can choose to run, jump, or wait; Rust applies the inputs. The server allows one request per gap or encounter and at most eight in a run. A complete run attempts one request on Tutorial or Precision and three on Summit. If a request fails or is canceled by pausing, a labeled local fallback takes over. A valid but poorly timed plan can still lose.
 
 **Jev (per tick)** is the higher-cost baseline. A straightforward Tutorial win uses 14 requests. The server limits this mode to 64 attempts per run and limits both modes to 60 provider requests per minute across runs. Pause or Quick retry cancels waiting in the browser, but already-started provider calls may still count.
 

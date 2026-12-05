@@ -26,11 +26,29 @@
     <h1>Gap Run — Speedrun Lab</h1>
     <p class="muted">Race a course yourself or watch a controller. Arrow keys move; Space jumps.</p>
     <div class="controls">
+      <label>Mode
+        <select id="race-mode" disabled>
+          <option value="trial">Time Trial</option>
+          <option value="campaign">Campaign</option>
+        </select>
+      </label>
       <label>Course
         <select id="course" disabled>
           <option value="tutorial">Tutorial</option>
           <option value="precision">Precision</option>
           <option value="summit">Summit</option>
+          <optgroup label="Greenwood">
+            <option value="meadow">1 · Slime Meadow</option>
+            <option value="canopy">2 · Canopy Trestle</option>
+          </optgroup>
+          <optgroup label="Crystal Caverns">
+            <option value="grotto">3 · Bat Grotto</option>
+            <option value="vault">4 · Crystal Vault</option>
+          </optgroup>
+          <optgroup label="Clockwork Castle">
+            <option value="foundry">5 · Falling Foundry</option>
+            <option value="throne">6 · Clockwork Throne</option>
+          </optgroup>
         </select>
       </label>
       <label>Controller
@@ -38,7 +56,7 @@
           <option value="manual">Manual</option>
           <option value="auto">Auto</option>
           <option value="mock">Mock AI</option>
-          <option value="jev-timing">Jev (one plan per gap)</option>
+          <option value="jev-timing">Jev (critical decisions)</option>
           <option value="jev">Jev (per tick)</option>
         </select>
       </label>
@@ -51,12 +69,21 @@
       </label>
       <button id="play" disabled>Start race</button>
       <button id="restart" disabled>Quick retry</button>
+      <button id="checkpoint" hidden>Retry checkpoint</button>
+      <button id="next-stage" hidden>Next stage</button>
+    </div>
+    <p id="stage-info" class="muted"></p>
+    <div class="controls">
+      <label><input id="overlay" type="checkbox"> Decision overlay</label>
+      <label><input id="muted" type="checkbox" checked> Mute music and effects</label>
+      <span class="muted">Overlay: blue = velocity · gray = gravity · dashed = preview</span>
     </div>
     <canvas id="level" width="900" height="385" tabindex="0" aria-label="Platformer race course">
       This game requires Canvas.
     </canvas>
     <div class="hud">
       <span id="status" role="status">Loading Rust game…</span>
+      <span id="coins" hidden>Coins: <output id="coin-count" aria-live="off">0</output></span>
       <span>Simulated time: <output id="timer" aria-live="off">0.000 s</output></span>
     </div>
     <section id="decision-panel" hidden aria-label="AI decision telemetry">

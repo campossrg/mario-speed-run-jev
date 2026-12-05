@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="448" height="32" viewBox="0 0 448 32" shape-rendering="crispEdges">
+  <!-- Original 32×32 pixel sprites. Each cell starts at an x divisible by 32. -->
+  <defs>
+    <g id="runner"><path fill="#132641" d="M8 3h16v3h4v12h-4v9H7V12H4V7h4z"/><path fill="#fb923c" d="M8 4h15v3h4v4H6V7h2zM9 17h15v8H9z"/><path fill="#ffe3a2" d="M10 11h15v7H10z"/><path fill="#122341" d="M21 12h2v3h-2z"/><path fill="#58ded1" d="M7 16h10v4H6z"/><path fill="#334d72" d="M11 22h12v5H11z"/></g>
+    <g id="boot"><path fill="#182b48" d="M0 0h8v4h3v3H0z"/><path fill="#fb923c" d="M0 0h7v3H0z"/></g>
+  </defs>
+  <g><use href="#runner"/><use href="#boot" x="8" y="24"/><use href="#boot" x="19" y="24"/></g>
+  <g transform="translate(32)"><use href="#runner"/><use href="#boot" x="5" y="24"/><use href="#boot" x="20" y="21"/></g>
+  <g transform="translate(64)"><use href="#runner"/><use href="#boot" x="9" y="21"/><use href="#boot" x="19" y="24"/></g>
+  <g transform="translate(96)"><use href="#runner" y="-2"/><use href="#boot" x="7" y="21"/><use href="#boot" x="18" y="20"/><path d="M3 28h7m3 2h7" stroke="#58ded1" stroke-width="2"/></g>
+  <g transform="translate(128)"><use href="#runner"/><use href="#boot" x="6" y="23"/><use href="#boot" x="18" y="23"/><path d="M6 3H1m5 4H2" stroke="#acd9ff" stroke-width="2"/></g>
+  <g transform="translate(160)"><path fill="#174453" d="M8 8h16v4h4v14H4V12h4z"/><path fill="#70c478" d="M9 9h14v4h4v10H5V13h4z"/><path fill="#fbf5d2" d="M9 15h4v5H9zm10 0h4v5h-4z"/><path fill="#174453" d="M11 17h2v3h-2zm10 0h2v3h-2z"/></g>
+  <g transform="translate(192)"><path fill="#a78bfa" d="M0 4h5l7 7h8l7-7h5v19l-9-5-3 8h-8l-3-8-9 5z"/><path fill="#211b46" d="M9 11h14v12H9z"/><path fill="#ffe3a2" d="M11 15h3v3h-3zm7 0h3v3h-3z"/></g>
+  <g transform="translate(224)"><path fill="#262b43" d="M0 28h32v3H0z"/><path fill="#d5e0ed" d="M0 28 5 9l5 19 6-20 6 20 5-19 5 19z"/><path fill="#8c95b1" d="M5 9v19h5zm11-1v20h6zm11 1v19h5z"/></g>
+  <g transform="translate(256)"><path fill="#472247" d="M4 5h24v23H4z"/><path fill="#dc6079" d="M6 8h20v7H6zm4 11h12v8H10z"/><path fill="#ffeeab" d="M10 11h12v3H10zm3 10h6v5h-6z"/><path fill="#f99e72" d="M4 4h4v7H4zm20 0h4v7h-4z"/></g>
+  <g transform="translate(288)"><path fill="#c97722" d="M9 6h14v3h4v14h-4v3H9v-3H5V9h4z"/><path fill="#ffdf62" d="M10 9h12v3h2v8h-2v3H10v-3H8v-8h2z"/><path fill="#fff1b1" d="M12 12h3v8h-3z"/></g>
+  <g transform="translate(320)"><path fill="#ffe283" d="M4 8h11v3h4v3h10v4h-3v5h-5v-5h-3v3h-4v3H4V8zm4 5v6h6v-6z" fill-rule="evenodd"/></g>
+  <g transform="translate(352)"><path fill="#2e4667" d="M4 23h24v7H4z"/><path fill="#59deba" d="M15 8h5v13h-5zM9 6h16v5H9z"/></g>
+  <g transform="translate(384)"><path fill="#8391ad" d="M3 1h26v5H3zM4 6h4v24H4zm10 0h4v24h-4zm10 0h4v24h-4z"/><path fill="#ffc965" d="M12 13h8v8h-8z"/></g>
+  <g transform="translate(416)"><path fill="#d9ecff" d="M8 2h3v28H8z"/><path fill="#67e8b2" d="M11 3h16l-6 7 6 7H11z"/></g>
+</svg>

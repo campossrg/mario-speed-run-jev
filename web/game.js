@@ -1,10 +1,14 @@
 import init, { BrowserGame, Course, Horizontal, RunStatus } from "./pkg/game.js";
 import { requestJevDecision, requestMockDecision } from "./decisions.mjs";
-import { bestKey, loadHistory, recordRun, saveHistory, tickMs } from "./runs.mjs";
+import { bestKey, campaignProgress, campaignStages, loadHistory, recordRun, saveCampaignProgress, saveHistory, tickMs } from "./runs.mjs";
+import { raceAudio, raceView } from "./race-view.mjs";
 
 const element = (id) => document.getElementById(id);
 const canvas = element("level");
-const ctx = canvas.getContext("2d");
+const render = raceView(canvas);
+const audio = raceAudio();
+const raceMode = element("race-mode");
+const overlay = element("overlay");
 const play = element("play");
 const restart = element("restart");
 const speed = element("speed");
@@ -15,7 +19,27 @@ const timer = element("timer");
 const result = element("result");
 const decisionOutput = element("decision");
 const decisionLog = element("decision-log");
-const courseIds = { tutorial: Course.Tutorial, precision: Course.Precision, summit: Course.Summit };
+const courseIds = {
+  tutorial: Course.Tutorial, precision: Course.Precision, summit: Course.Summit,
+  meadow: Course.Meadow, canopy: Course.Canopy, grotto: Course.Grotto, vault: Course.Vault,
+  foundry: Course.Foundry, throne: Course.Throne,
+};
+const themes = { precision: "caverns", summit: "castle", grotto: "caverns", vault: "caverns", foundry: "castle", throne: "castle" };
+const stageInfo = {
+  meadow: "Stomp the patrolling slime from above, or jump over it. Coins are optional.",
+  canopy: "The switch opens the shortcut. Otherwise, wait for the shutter. The middle platform moves.",
+  grotto: "Avoid the spikes and watch the bat change height.",
+  vault: "Take the key to open the gate, or time the shutter. Watch for spikes on the way out.",
+  foundry: "Keep moving: the middle platform collapses after you land on it.",
+  throne: "Stomp both boss phases when the armor is bright. Each phase uses a different timing window.",
+};
+const obstacleNames = { 1: "Slime", 2: "Bat", 3: "Spikes", 4: "Boss", 8: "Gate" };
+const encounterPlans = {
+  run_through: { label: "Run through", inputs: [2, 2, 2, 2, 2, 2] },
+  jump_now: { label: "Jump now", inputs: [3, 2, 2, 2, 2, 2, 2, 2] },
+  run_2_then_jump: { label: "Run two, then jump", inputs: [2, 2, 3, 2, 2, 2, 2, 2, 2] },
+  wait_2_then_jump: { label: "Wait two, then jump", inputs: [0, 0, 3, 2, 2, 2, 2, 2, 2] },
+};
 const directions = [Horizontal.Idle, Horizontal.MoveRight, Horizontal.MoveLeft];
 const actionDirections = { idle: Horizontal.Idle, run_right: Horizontal.MoveRight, jump_right: Horizontal.MoveRight };
 const seconds = (ms) => `${(ms / 1000).toFixed(3)} s`;
@@ -32,8 +56,9 @@ function startPage() {
   let storage;
   try { storage = window.localStorage; } catch { /* Storage is optional. */ }
   let history = loadHistory(storage);
+  let unlocked = campaignProgress(storage);
   let game;
-  let bounds;
+  let campaignWon = false;
   let finish;
   let activeCourse;
   let mode;
@@ -46,6 +71,12 @@ function startPage() {
   let requests;
   let fallbacks;
   let plan;
+  let encounterInputs = [];
+  let decisionTarget;
+  let overlaySource;
+  let overlayLabel;
+  let currentAuto;
+  let previewState;
   let replay;
   let tape;
   let jumpQueued;
@@ -59,6 +90,19 @@ function startPage() {
     element("timeout-control").hidden = controller.value !== "mock" || Boolean(replay);
     element("decision-panel").hidden = Boolean(replay) || (!live && controller.value !== "mock");
     decisionLog.hidden = controller.value !== "jev-timing";
+    const inCampaign = raceMode.value === "campaign" && !replay;
+    element("checkpoint").hidden = !inCampaign || mode !== "finished" || campaignWon || !game.checkpoint_reached();
+    const index = campaignStages.indexOf(activeCourse);
+    element("next-stage").hidden = !inCampaign || !campaignWon || index >= campaignStages.length - 1;
+  }
+
+  function updateCourses() {
+    const inCampaign = raceMode.value === "campaign";
+    for (const option of course.options) {
+      const index = campaignStages.indexOf(option.value);
+      option.disabled = inCampaign && (index < 0 || index > unlocked);
+    }
+    if (course.selectedOptions[0]?.disabled) course.value = campaignStages[Math.min(unlocked, campaignStages.length - 1)];
   }
 
   function setMode(next, message) {
@@ -76,22 +120,27 @@ function startPage() {
     const request = pending;
     pending = undefined;
     request.abort.abort();
-    if (useFallback && request.gap !== undefined) applyFallback(request.gap, "Request canceled.");
+    if (useFallback && request.geometry) applyFallback(request.geometry, "Request canceled.");
     else decisionOutput.textContent = "Decision canceled.";
   }
 
-  function reset(nextReplay) {
+  function reset(nextReplay, fromCheckpoint = false) {
     cancelPending();
     replay = nextReplay;
     if (activeCourse !== course.value) {
       game?.free();
       activeCourse = course.value;
       game = new BrowserGame(courseIds[activeCourse]);
-      bounds = game.platform_bounds();
       finish = game.finish_x();
-    } else {
+    } else if (!fromCheckpoint || !game.retry_checkpoint()) {
       game.reset();
     }
+    campaignWon = false;
+    encounterInputs = [];
+    decisionTarget = overlaySource = overlayLabel = currentAuto = previewState = undefined;
+    element("stage-info").textContent = stageInfo[activeCourse] ?? "Practice course — reach the flag as quickly as you can.";
+    element("coins").hidden = !campaignStages.includes(activeCourse);
+    element("coin-count").textContent = String(game.coins());
     tape = [];
     plannedGaps.clear();
     plan = undefined;
@@ -108,8 +157,9 @@ function startPage() {
     renderBest();
   }
 
-  function start(nextReplay) {
-    reset(nextReplay);
+  function start(nextReplay, fromCheckpoint = false) {
+    audio.enable();
+    reset(nextReplay, fromCheckpoint);
     countdownStarted = undefined;
     setMode("countdown", "3");
     canvas.focus();
@@ -130,7 +180,21 @@ function startPage() {
     } else start();
   });
   restart.addEventListener("click", () => start(replay));
-  for (const select of [course, controller]) select.addEventListener("change", () => reset());
+  course.addEventListener("change", () => reset());
+  controller.addEventListener("change", () => {
+    overlay.checked = controller.value !== "manual";
+    reset();
+  });
+  raceMode.addEventListener("change", () => { updateCourses(); reset(); });
+  element("checkpoint").addEventListener("click", () => start(undefined, true));
+  element("next-stage").addEventListener("click", () => {
+    course.value = campaignStages[campaignStages.indexOf(activeCourse) + 1];
+    start();
+  });
+  element("muted").addEventListener("change", event => {
+    audio.mute(event.target.checked);
+    if (!event.target.checked) audio.enable();
+  });
   window.addEventListener("keydown", (event) => {
     if (mode !== "running" || replay || controller.value !== "manual") return;
     if (!["ArrowLeft", "ArrowRight", "Space"].includes(event.code)) return;
@@ -149,10 +213,12 @@ function startPage() {
   }
 
   function description(run) {
-    return `${name(course, run.course)} · ${name(controller, run.controller)} · ${run.outcome === "won" ? "Win" : "Loss"} · ${seconds(run.actions.length * tickMs)} simulated · ${seconds(run.wallMs)} wall · ${run.requests} request(s) · ${run.fallbacks} fallback(s)`;
+    return `${name(course, run.course)} · ${name(controller, run.controller)} · ${run.outcome === "won" ? "Win" : "Loss"} · ${seconds(run.actions.length * tickMs)} simulated · ${seconds(run.wallMs)} wall · ${run.requests} request(s) · ${run.fallbacks} fallback(s)${run.coins === undefined ? "" : ` · ${run.coins} coin(s)`}${run.shortcut ? " · Shortcut opened" : ""}`;
   }
 
   function playReplay(run) {
+    raceMode.value = "trial";
+    updateCourses();
     course.value = run.course;
     start(run);
   }
@@ -188,7 +254,23 @@ function startPage() {
       result.textContent = matches ? `Reproduced: ${description(replay)}. No new API requests.` : "This replay did not reproduce the original run.";
       return;
     }
-    const run = { course: activeCourse, controller: controller.value, outcome, wallMs: Math.round(performance.now() - startedAt), requests, fallbacks, actions: tape };
+    const run = {
+      course: activeCourse, controller: controller.value, outcome,
+      wallMs: Math.round(performance.now() - startedAt), requests, fallbacks, actions: tape,
+      ...(campaignStages.includes(activeCourse) ? { coins: game.coins(), shortcut: game.shortcut_opened() } : {}),
+    };
+    if (outcome === "won") audio.finish();
+    if (raceMode.value === "campaign") {
+      campaignWon = outcome === "won";
+      if (campaignWon) {
+        unlocked = Math.max(unlocked, campaignStages.indexOf(activeCourse) + 1);
+        saveCampaignProgress(storage, unlocked);
+        updateCourses();
+      }
+      setMode("finished", campaignWon ? "Stage cleared!" : "Try again!");
+      result.textContent = `${description(run)}. Campaign attempts are not time trials.`;
+      return;
+    }
     setMode("finished", outcome === "won" ? "You won!" : "Run lost. Try again!");
     result.textContent = description(run);
     history = recordRun(history, run);
@@ -199,10 +281,24 @@ function startPage() {
 
   function applyTick(direction, jump) {
     if (!replay) tape.push(directions.indexOf(direction) * 2 + Number(jump));
+    if (jump && game.is_grounded()) audio.jump();
+    const coins = game.coins();
     game.step(direction, jump);
+    if (game.coins() !== coins) audio.coin();
+    audio.tick(game.ticks());
+    element("coin-count").textContent = String(game.coins());
     timer.textContent = seconds(game.ticks() * tickMs);
     if (game.status() === RunStatus.Won) finishRun("won");
     else if (game.status() === RunStatus.Lost) finishRun("lost");
+  }
+
+  function applyInput(input) {
+    applyTick(directions[Math.floor(input / 2)], (input % 2) === 1);
+  }
+
+  function autoInput() {
+    if (currentAuto?.tick !== game.ticks()) currentAuto = { tick: game.ticks(), input: game.scripted_input() };
+    return currentAuto.input;
   }
 
   function localTick() {
@@ -212,13 +308,17 @@ function startPage() {
         setMode("finished", "Replay did not match the stored result");
         return;
       }
-      applyTick(directions[Math.floor(action / 2)], (action % 2) === 1);
+      applyInput(action);
     } else if (controller.value === "auto") {
-      applyTick(Horizontal.MoveRight, game.scripted_jump());
+      applyInput(autoInput());
     } else if (controller.value === "jev-timing") {
-      const jump = plan === 0;
-      if (plan !== undefined) plan = jump ? undefined : plan - 1;
-      applyTick(Horizontal.MoveRight, jump);
+      if (encounterInputs.length) applyInput(encounterInputs.shift());
+      else if (plan !== undefined) {
+        const jump = plan === 0;
+        plan = jump ? undefined : plan - 1;
+        applyTick(Horizontal.MoveRight, jump);
+      } else if (campaignStages.includes(activeCourse)) applyInput(autoInput());
+      else applyTick(Horizontal.MoveRight, false);
     } else {
       const left = pressed.has("ArrowLeft");
       const right = pressed.has("ArrowRight");
@@ -230,27 +330,40 @@ function startPage() {
 
   function gapToPlan() {
     const distance = game.distance_to_gap();
-    if (controller.value !== "jev-timing" || !game.is_grounded() || distance === undefined || distance < 2 || distance > 4) return;
+    if (controller.value !== "jev-timing" || !game.is_grounded() || encounterInputs.length || distance === undefined || distance < 2 || distance > 4) return;
     const [index, landingStartsAt, landingEndsAt, takeoffY, landingY, jumpReach] = game.gap_geometry();
-    if (index === undefined || plannedGaps.has(index)) return;
+    if (index === undefined || plannedGaps.has(`gap:${index}`)) return;
     return { gapIndex: index, landingStartsAt, landingEndsAt, takeoffY, landingY, jumpReach };
   }
 
-  function logGap(index, message) {
+  function encounterToPlan() {
+    if (controller.value !== "jev-timing" || !game.is_grounded() || plan !== undefined || encounterInputs.length) return;
+    const [encounterId, kind, targetX, targetY, active, ...forecast] = game.encounter();
+    if (encounterId === undefined || plannedGaps.has(`encounter:${encounterId}`)) return;
+    return { encounterId, kind, targetX, targetY, active: Boolean(active), forecast };
+  }
+
+  function targetName(geometry) {
+    return geometry.encounterId === undefined ? `Gap ${geometry.gapIndex + 1}` : obstacleNames[geometry.kind];
+  }
+
+  function logDecision(geometry, message) {
     decisionOutput.textContent = message;
     const item = document.createElement("li");
-    item.textContent = `Gap ${index + 1}: ${message}`;
+    item.textContent = `${targetName(geometry)}: ${message}`;
     decisionLog.append(item);
   }
 
-  function applyFallback(index, reason) {
+  function applyFallback(geometry, reason) {
     fallbacks++;
+    overlaySource = "Fallback";
+    overlayLabel = "Local scripted movement";
     element("fallback-count").textContent = String(fallbacks);
-    logGap(index, `${reason} Using the scripted jump.`);
+    logDecision(geometry, `${reason} Using the local controller.`);
   }
 
   async function askForDecision(geometry) {
-    const request = { abort: new AbortController(), gap: geometry?.gapIndex };
+    const request = { abort: new AbortController(), geometry };
     pending = request;
     elapsed = 0;
     lastFrame = undefined;
@@ -258,12 +371,17 @@ function startPage() {
       x: game.player_x(), y: game.player_y(), grounded: game.is_grounded(), distanceToGap: game.distance_to_gap() ?? null,
       ...geometry,
     };
-    if (geometry) {
-      plannedGaps.add(request.gap);
-      plan = observation.distanceToGap - 1; // Last solid tile; used only when there is no valid plan.
+    if (geometry?.gapIndex !== undefined) {
+      plannedGaps.add(`gap:${geometry.gapIndex}`);
+      plan = observation.distanceToGap - 1; // The local fallback jumps at the edge.
+    } else if (geometry) {
+      plannedGaps.add(`encounter:${geometry.encounterId}`);
     }
+    decisionTarget = geometry;
+    overlaySource = controller.value === "mock" ? "Mock" : "Jev";
+    overlayLabel = geometry ? `Waiting for ${targetName(geometry)}…` : "Waiting for a decision…";
+    decisionOutput.textContent = overlayLabel;
     const requestedAt = performance.now();
-    decisionOutput.textContent = geometry ? `Waiting for a plan for gap ${request.gap + 1}…` : "Waiting for a decision…";
     const signal = request.abort.signal;
     try {
       let reply;
@@ -273,7 +391,8 @@ function startPage() {
         runId ??= crypto.randomUUID();
         element("request-count").textContent = String(++requests);
         reply = await requestJevDecision(observation, {
-          signal, runId, course: activeCourse, strategy: geometry ? "jump_timing" : undefined,
+          signal, runId, course: activeCourse,
+          strategy: geometry?.encounterId !== undefined ? "encounter" : geometry ? "jump_timing" : undefined,
         });
       }
       if (pending !== request) return;
@@ -281,30 +400,40 @@ function startPage() {
       const latency = Math.round(performance.now() - requestedAt);
       if (reply.kind !== "answer") {
         const reason = reply.kind === "timeout" ? `Timed out after ${latency} ms.` : reply.message;
-        if (geometry) applyFallback(request.gap, reason);
+        if (geometry) applyFallback(geometry, reason);
         else {
           setMode("paused", "Paused");
           decisionOutput.textContent = `${reason} No action applied.`;
         }
         return;
       }
-      if (geometry) {
+      if (geometry?.encounterId !== undefined) {
+        if (!Object.hasOwn(encounterPlans, reply.action)) applyFallback(geometry, "Invalid encounter plan.");
+        else {
+          const choice = encounterPlans[reply.action];
+          encounterInputs = [...choice.inputs];
+          overlayLabel = choice.label;
+          logDecision(geometry, `${choice.label} (${latency} ms).`);
+        }
+      } else if (geometry) {
         const match = /^run_(\d)_then_jump$/.exec(reply.action);
         const tiles = match ? Number(match[1]) : -1;
-        if (tiles < 0 || tiles >= observation.distanceToGap) applyFallback(request.gap, "Invalid jump plan.");
+        if (tiles < 0 || tiles >= observation.distanceToGap) applyFallback(geometry, "Invalid jump plan.");
         else {
           plan = tiles;
-          logGap(request.gap, `Run ${tiles} more tile(s), then jump (${latency} ms).`);
+          overlayLabel = `Run ${tiles} more tile(s), then jump`;
+          logDecision(geometry, `${overlayLabel} (${latency} ms).`);
         }
       } else {
         if (!Object.hasOwn(actionDirections, reply.action)) throw new Error("Unrecognized decision action");
+        overlayLabel = reply.action;
         decisionOutput.textContent = `${reply.action} (${latency} ms)`;
         applyTick(actionDirections[reply.action], reply.action === "jump_right");
       }
     } catch (error) {
       if (signal.aborted) return;
       pending = undefined;
-      if (geometry) applyFallback(request.gap, "Decision failed.");
+      if (geometry) applyFallback(geometry, "Decision failed.");
       else {
         setMode("paused", "Paused");
         decisionOutput.textContent = "Decision failed. No action applied.";
@@ -314,25 +443,40 @@ function startPage() {
   }
 
   function draw() {
-    const unit = 28;
-    const floor = 194;
-    const leftEdge = (bounds[0] - 2) * unit;
-    const rightEdge = (bounds[bounds.length - 2] + 3) * unit;
-    const camera = Math.max(leftEdge, Math.min(game.player_x() * unit - canvas.width * 0.34, rightEdge - canvas.width));
-    const screenX = (x) => x * unit - camera;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    for (let i = 0; i < bounds.length; i += 3) {
-      const [left, right, y] = bounds.slice(i, i + 3);
-      ctx.fillStyle = "#64748b";
-      ctx.fillRect(screenX(left - 0.5), floor - y * unit, (right - left + 1) * unit, 18);
+    const enabled = overlay.checked && !replay;
+    let target;
+    let trail;
+    let source = overlaySource;
+    let label = overlayLabel;
+    if (enabled && controller.value === "auto" && mode === "running") {
+      const input = autoInput();
+      source = "Auto";
+      label = ["Wait", "Jump in place", "Run right", "Jump right", "Move left", "Jump left"][input];
+      const [, kind, x, y] = game.encounter();
+      const [, left, right, , landingY] = game.gap_geometry();
+      if (kind) target = { left: x, right: x, y };
+      else if (left !== undefined && game.distance_to_gap() <= 6) target = { left, right, y: landingY };
+    } else if (enabled && decisionTarget) {
+      const g = decisionTarget;
+      target = g.encounterId === undefined
+        ? { left: g.landingStartsAt, right: g.landingEndsAt, y: g.landingY }
+        : { left: g.targetX, right: g.targetX, y: g.targetY };
+      if (!pending && plan === undefined && !encounterInputs.length && game.player_x() > target.left + 2) {
+        target = source = label = undefined;
+      }
     }
-    const flagBase = floor - bounds[bounds.length - 1] * unit;
-    ctx.fillStyle = "#e2e8f0";
-    ctx.fillRect(screenX(finish), flagBase - 64, 3, 64);
-    ctx.fillStyle = "#4ade80";
-    ctx.fillRect(screenX(finish) + 3, flagBase - 64, 28, 17);
-    ctx.fillStyle = "#fbbf24";
-    ctx.fillRect(screenX(game.player_x()) - 9, floor - game.player_y() * unit - 22, 18, 22);
+    if (enabled && mode === "running" && !pending) {
+      const key = `${game.ticks()}:${plan}:${encounterInputs.length}:${source}:${label}`;
+      if (previewState?.key !== key) {
+        const inputs = encounterInputs.length ? encounterInputs : plan === undefined ? []
+          : [...Array(plan).fill(2), 3, ...Array(7).fill(2)];
+        const points = inputs.length ? game.preview(Uint8Array.from(inputs))
+          : target && (source === "Auto" || source === "Fallback") ? game.preview_auto() : undefined;
+        previewState = { key, points };
+      }
+      trail = previewState.points;
+    }
+    render({ game, theme: themes[activeCourse], overlay: enabled, target, trail, source, label, finish });
   }
 
   function frame(now) {
@@ -352,7 +496,7 @@ function startPage() {
       lastFrame = now;
       while (mode === "running" && elapsed >= tickMs) {
         elapsed -= tickMs;
-        const geometry = replay ? undefined : gapToPlan();
+        const geometry = replay ? undefined : gapToPlan() ?? encounterToPlan();
         if (!replay && (geometry || controller.value === "mock" || controller.value === "jev")) {
           void askForDecision(geometry);
           break;
@@ -364,8 +508,10 @@ function startPage() {
     requestAnimationFrame(frame);
   }
 
+  updateCourses();
+  audio.mute(element("muted").checked);
   reset();
   renderHistory();
-  for (const control of [play, restart, controller, course]) control.disabled = false;
+  for (const control of [play, restart, controller, course, raceMode]) control.disabled = false;
   requestAnimationFrame(frame);
 }
