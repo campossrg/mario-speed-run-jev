@@ -4,6 +4,7 @@
 pub enum Action {
     Idle,
     MoveRight,
+    MoveLeft,
 }
 
 /// The current simulation state.
@@ -23,6 +24,7 @@ impl Game {
         match action {
             Action::Idle => {}
             Action::MoveRight => self.player_x += 1,
+            Action::MoveLeft => self.player_x -= 1,
         }
     }
 }
@@ -51,5 +53,17 @@ mod tests {
         game.step(Action::Idle);
 
         assert_eq!(game.player_x(), 1);
+    }
+
+    #[test]
+    fn move_left_advances_one_unit_per_tick() {
+        let mut game = Game::default();
+        assert_eq!(game.player_x(), 0);
+
+        game.step(Action::MoveLeft);
+        assert_eq!(game.player_x(), -1);
+
+        game.step(Action::MoveLeft);
+        assert_eq!(game.player_x(), -2);
     }
 }
