@@ -1,18 +1,26 @@
 // Super Mario Bros. sprites (Nintendo's) are used here for personal testing only; see assets/README.md.
 const palettes = {
-  greenwood: { sky: "#5c94fc", ground: "ground_overworld", hills: ["#00a800", "#58d854"] },
-  caverns: { sky: "#00101e", ground: "ground_underground", hills: ["#0c1c33", "#12294a"] },
-  castle: { sky: "#1c0808", ground: "ground_castle", hills: ["#2a1414", "#3a1c1c"] },
+  greenwood: { sky: "#5c94fc", ground: "ground_overworld", ceiling: null },
+  caverns: { sky: "#000000", ground: "ground_underground", ceiling: "brick_underground" },
+  castle: { sky: "#000000", ground: "ground_castle", ceiling: "brick_castle" },
 };
+
+// World 1-1 scenery repeats every 48 tiles: [sprite, tile x, tile row above ground].
+const scenery = [
+  ["bg_hill_large", 0, 0], ["bg_cloud", 8, 10], ["bg_bush3", 11, 0], ["bg_cloud", 19, 11],
+  ["bg_hill_small", 16, 0], ["bg_bush2", 23, 0], ["bg_cloud", 27, 10], ["bg_hill_large", 32, 0],
+  ["bg_bush3", 41, 0], ["bg_cloud", 36, 11], ["bg_bush2", 47, 0],
+];
 
 // name -> number of animation frames (files are name.png, or name0.png, name1.png, ...).
 const spriteFrames = {
   mario_idle: 1, mario_jump: 1, mario_walk: 3, goomba: 2, paratroopa: 2, spiny: 2, bowser: 1,
   coin: 5, mushroom: 1, qblock: 5, hard_block: 1, goal_pole: 1,
   ground_overworld: 1, ground_underground: 1, ground_castle: 1,
+  brick_underground: 1, brick_castle: 1,
+  bg_hill_large: 1, bg_hill_small: 1, bg_bush3: 1, bg_bush2: 1, bg_cloud: 1,
 };
 
-const modulo = (value, size) => ((value % size) + size) % size;
 
 export function raceView(canvas) {
   const ctx = canvas.getContext("2d");
@@ -36,35 +44,27 @@ export function raceView(canvas) {
     ctx.fill();
   }
 
-  function hill(x, baseY, w, h, palette) {
-    ctx.fillStyle = palette.hills[0];
-    ctx.beginPath(); ctx.ellipse(x, baseY, w / 2, h, 0, Math.PI, 0); ctx.fill();
-    ctx.fillStyle = palette.hills[1];
-    ctx.beginPath(); ctx.ellipse(x - w * .08, baseY, w * .34, h * .72, 0, Math.PI, 0); ctx.fill();
-  }
-
-  function cloud(x, y, scale) {
-    ctx.fillStyle = "#fcfcfc";
-    for (const [dx, dy, r] of [[0, 0, 13], [17, -7, 16], [37, 0, 13], [18, 4, 14]]) disc(x + dx * scale, y + dy * scale, r * scale, "#fcfcfc");
-  }
-
   function backdrop(theme, palette, camera) {
     ctx.fillStyle = palette.sky;
     ctx.fillRect(0, 0, width, height);
+    ctx.imageSmoothingEnabled = false;
     if (theme === "greenwood") {
-      for (let i = 0; i < 5; i++) cloud(modulo(i * 260 - camera * .2, width + 300) - 100, 50 + (i % 3) * 38, 1 + (i % 2) * .3);
-    }
-    const spacing = 420;
-    const shift = modulo(camera * .5, spacing);
-    for (let i = -1; i < width / spacing + 2; i++) {
-      const x = i * spacing - shift;
-      hill(x + 90, floor, 190, 70, palette);
-      hill(x + 330, floor, 120, 42, palette);
-    }
-    if (theme !== "greenwood") {
-      ctx.fillStyle = "#ffffff1a";
-      for (let i = 1; i < 24; i++) {
-        disc(modulo(i * 143 - camera * .22, width), 31 + (i * 43) % 212, i % 3 === 0 ? 1.8 : 1, "#ffffff2e");
+      const period = 48 * unit;
+      const first = Math.floor(camera / period) - 1;
+      for (let lap = first; lap <= first + Math.ceil(width / period) + 1; lap++) {
+        for (const [name, tileX, row] of scenery) {
+          const image = images[name][0];
+          if (!image.naturalWidth) continue;
+          const x = lap * period + tileX * unit - camera;
+          if (x > width || x + image.naturalWidth * unit / 16 < 0) continue;
+          const w = Math.round(image.naturalWidth * unit / 16);
+          const h = Math.round(image.naturalHeight * unit / 16);
+          ctx.drawImage(image, Math.round(x), floor - row * unit - h, w, h);
+        }
+      }
+    } else {
+      for (let i = Math.floor(camera / unit) - 1; i < (camera + width) / unit + 1; i++) {
+        for (let row = 0; row < 2; row++) drawTile(palette.ceiling, Math.floor(i * unit - camera), row * unit);
       }
     }
   }
