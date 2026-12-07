@@ -1,3 +1,5 @@
+import { glyphs, hudLayout } from "./hud.mjs";
+
 // Super Mario Bros. sprites (Nintendo's) are used here for personal testing only; see assets/README.md.
 const palettes = {
   greenwood: { sky: "#5c94fc", ground: "ground_overworld", ceiling: null },
@@ -100,6 +102,27 @@ export function raceView(canvas) {
     ctx.restore();
   }
 
+  function hudBar(hud) {
+    const p = 4;                         // screen pixels per font pixel
+    const column = p * 6;
+    const left = Math.round((width - 32 * column) / 2);
+    const top = 10;
+    ctx.fillStyle = "#fcfcfc";
+    for (const [text, col, row] of hudLayout(hud)) {
+      [...text].forEach((char, i) => {
+        glyphs[char]?.forEach((line, y) => {
+          for (let x = 0; x < 5; x++) {
+            if (line[x] === "1") ctx.fillRect(left + (col + i) * column + x * p, top + row * 36 + y * p, p, p);
+          }
+        });
+      });
+    }
+    // Coin icon beside the count; it flashes between three widths like the original.
+    const coinWidth = [3, 2, 1][Math.floor(hud.tick / 6) % 3];
+    ctx.fillStyle = "#fc9838";
+    ctx.fillRect(left + 10 * column + p * (4 - coinWidth) / 2 + p, top + 36 + p, coinWidth * p, 5 * p);
+  }
+
   function arrow(x, y, dx, dy, color) {
     if (!dx && !dy) return;
     const angle = Math.atan2(dy, dx);
@@ -147,7 +170,7 @@ export function raceView(canvas) {
     }
   }
 
-  return function draw({ game, theme = "greenwood", overlay, target, trail, source, label, finish }) {
+  return function draw({ game, theme = "greenwood", overlay, target, trail, source, label, finish, hud }) {
     const bounds = game.platform_bounds();
     const palette = palettes[theme];
     const playerX = game.player_x();
@@ -196,6 +219,7 @@ export function raceView(canvas) {
     else if (vx) sprite("mario_walk", Math.floor(tick / 3), xAt(playerX), yAt(playerY), body, vx < 0);
     else sprite("mario_idle", 0, xAt(playerX), yAt(playerY), body, vx < 0);
     if (overlay) decisionOverlay(xAt, yAt, playerX, playerY, vx, vy, target, trail, source, label);
+    if (hud) hudBar({ ...hud, tick });
   };
 }
 

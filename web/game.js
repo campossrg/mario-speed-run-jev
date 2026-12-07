@@ -1,6 +1,7 @@
 import init, { BrowserGame, Course, Horizontal, RunStatus } from "./pkg/game.js";
 import { requestJevDecision, requestMockDecision } from "./decisions.mjs";
 import { bestKey, campaignProgress, campaignStages, loadHistory, recordRun, saveCampaignProgress, saveHistory, tickMs } from "./runs.mjs";
+import { hudValues } from "./hud.mjs";
 import { raceAudio, raceView } from "./race-view.mjs";
 
 const element = (id) => document.getElementById(id);
@@ -17,7 +18,6 @@ const speed = element("speed");
 const controller = element("controller");
 const course = element("course");
 const status = element("status");
-const timer = element("timer");
 const result = element("result");
 const decisionOutput = element("decision");
 const decisionLog = element("decision-log");
@@ -45,7 +45,6 @@ const encounterPlans = {
 const directions = [Horizontal.Idle, Horizontal.MoveRight, Horizontal.MoveLeft];
 const actionDirections = { idle: Horizontal.Idle, run_right: Horizontal.MoveRight, jump_right: Horizontal.MoveRight };
 const seconds = (ms) => `${(ms / 1000).toFixed(3)} s`;
-const scoreDigits = (value, digits) => String(value).padStart(digits, "0");
 const worldCode = (course) => {
   const stage = campaignStages.indexOf(course);
   return stage < 0 ? `P-${["tutorial", "precision", "summit"].indexOf(course) + 1}`
@@ -149,8 +148,6 @@ function startPage() {
     encounterInputs = [];
     decisionTarget = overlaySource = overlayLabel = currentAuto = previewState = undefined;
     element("stage-info").textContent = stageInfo[activeCourse] ?? "Practice course — reach the flag as quickly as you can.";
-    element("world-code").textContent = worldCode(activeCourse);
-    updateScore();
     tape = [];
     plannedGaps.clear();
     plan = undefined;
@@ -161,7 +158,6 @@ function startPage() {
     element("fallback-count").textContent = "0";
     decisionOutput.textContent = "—";
     decisionLog.replaceChildren();
-    timer.textContent = seconds(0);
     result.textContent = nextReplay ? "Replaying stored inputs. No API requests." : "Finish a race to see your result.";
     setMode("ready", "Ready");
     renderBest();
@@ -290,23 +286,13 @@ function startPage() {
     renderHistory();
   }
 
-  function updateScore() {
-    const coins = game.coins();
-    element("coin-count").textContent = scoreDigits(coins, 2);
-    element("points").textContent = scoreDigits(coins * 100, 6);
-  }
-
   function applyTick(direction, jump) {
     if (!replay) tape.push(directions.indexOf(direction) * 2 + Number(jump));
     if (jump && game.is_grounded()) audio.jump();
     const coins = game.coins();
     game.step(direction, jump);
-    if (game.coins() !== coins) {
-      audio.coin();
-      updateScore();
-    }
+    if (game.coins() !== coins) audio.coin();
     audio.tick(game.ticks());
-    timer.textContent = seconds(game.ticks() * tickMs);
     if (game.status() === RunStatus.Won) finishRun("won");
     else if (game.status() === RunStatus.Lost) finishRun("lost");
   }
@@ -495,7 +481,8 @@ function startPage() {
       }
       trail = previewState.points;
     }
-    render({ game, theme: themes[activeCourse], overlay: enabled, target, trail, source, label, finish });
+    render({ game, theme: themes[activeCourse], overlay: enabled, target, trail, source, label, finish,
+      hud: hudValues({ coins: game.coins(), ticks: game.ticks(), tickMs, world: worldCode(activeCourse) }) });
   }
 
   function frame(now) {
