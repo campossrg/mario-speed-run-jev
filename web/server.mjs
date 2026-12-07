@@ -9,7 +9,6 @@ const assets = new Map([
   ["/decisions.mjs", ["decisions.mjs", "text/javascript; charset=utf-8"]],
   ["/runs.mjs", ["runs.mjs", "text/javascript; charset=utf-8"]],
   ["/race-view.mjs", ["race-view.mjs", "text/javascript; charset=utf-8"]],
-  ["/assets/sprites.svg", ["assets/sprites.svg", "image/svg+xml"]],
   ["/pkg/game.js", ["pkg/game.js", "text/javascript; charset=utf-8"]],
   ["/pkg/game_bg.wasm", ["pkg/game_bg.wasm", "application/wasm"]],
 ]);
@@ -18,7 +17,8 @@ const port = Number(process.env.PORT ?? 5173);
 const handleJev = createJevHandler({ apiKey: process.env.TYPESAFE_API_KEY });
 createServer(async (req, res) => {
   if (req.url === "/api/jev/decision") return handleJev(req, res);
-  const asset = assets.get(req.url);
+  const sprite = /^\/assets\/sprites\/[a-z_0-9]+\.png$/.exec(req.url ?? "");
+  const asset = sprite ? [req.url.slice(1), "image/png"] : assets.get(req.url);
   if (!asset || req.method !== "GET") {
     res.writeHead(404).end();
     return;

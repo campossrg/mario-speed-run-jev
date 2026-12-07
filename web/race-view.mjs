@@ -1,35 +1,33 @@
+// Super Mario Bros. sprites (Nintendo's) are used here for personal testing only; see assets/README.md.
 const palettes = {
-  greenwood: { sky: "#122b49", air: "#287b87", horizon: "#a9dfbf", far: "#37777b", near: "#205359", rim: "#76e7c4", rock: "#274858", shade: "#173345" },
-  caverns: { sky: "#181e43", air: "#353164", horizon: "#8d70a0", far: "#4a426f", near: "#302f54", rim: "#b6a1e9", rock: "#484367", shade: "#262a48" },
-  castle: { sky: "#192340", air: "#595277", horizon: "#d79384", far: "#655c7b", near: "#463c59", rim: "#fac18b", rock: "#55546d", shade: "#2c344b" },
+  greenwood: { sky: "#5c94fc", ground: "ground_overworld", hills: ["#00a800", "#58d854"] },
+  caverns: { sky: "#00101e", ground: "ground_underground", hills: ["#0c1c33", "#12294a"] },
+  castle: { sky: "#1c0808", ground: "ground_castle", hills: ["#2a1414", "#3a1c1c"] },
+};
+
+// name -> number of animation frames (files are name.png, or name0.png, name1.png, ...).
+const spriteFrames = {
+  mario_idle: 1, mario_jump: 1, mario_walk: 3, goomba: 2, paratroopa: 2, spiny: 2, bowser: 1,
+  coin: 5, mushroom: 1, qblock: 5, hard_block: 1, goal_pole: 1,
+  ground_overworld: 1, ground_underground: 1, ground_castle: 1,
 };
 
 const modulo = (value, size) => ((value % size) + size) % size;
-const cell = 96;
 
 export function raceView(canvas) {
   const ctx = canvas.getContext("2d");
-  const atlas = new Image();
-  atlas.src = "./assets/sprites.svg";
+  const images = {};
+  for (const [name, count] of Object.entries(spriteFrames)) {
+    images[name] = Array.from({ length: count }, (_, i) => {
+      const image = new Image();
+      image.src = `./assets/sprites/${name}${count > 1 ? i : ""}.png`;
+      return image;
+    });
+  }
   const unit = 28;
   const floor = 275;
+  const body = 2.2;         // scale for characters, enemies and items
   const { width, height } = canvas;
-  const gradients = Object.fromEntries(Object.entries(palettes).map(([theme, palette]) => {
-    const sky = ctx.createLinearGradient(0, 0, 0, height);
-    sky.addColorStop(0, palette.sky);
-    sky.addColorStop(.63, palette.air);
-    sky.addColorStop(1, palette.horizon);
-    return [theme, sky];
-  }));
-
-  function polygon(fill, points) {
-    ctx.fillStyle = fill;
-    ctx.beginPath();
-    ctx.moveTo(points[0], points[1]);
-    for (let i = 2; i < points.length; i += 2) ctx.lineTo(points[i], points[i + 1]);
-    ctx.closePath();
-    ctx.fill();
-  }
 
   function disc(x, y, radius, color) {
     ctx.fillStyle = color;
@@ -38,100 +36,67 @@ export function raceView(canvas) {
     ctx.fill();
   }
 
-  function ridge(color, camera, scale, baseline, rise) {
-    const shift = modulo(camera * scale, 390);
-    for (let i = -390; i < width + 390; i += 390) {
-      const x = i - shift;
-      polygon(color, [x, height, x, baseline, x + 47, baseline - rise * .28,
-        x + 124, baseline - rise, x + 178, baseline - rise * .55,
-        x + 222, baseline - rise * .75, x + 294, baseline - rise * .26,
-        x + 345, baseline - rise * .1, x + 390, baseline, x + 390, height]);
-    }
+  function hill(x, baseY, w, h, palette) {
+    ctx.fillStyle = palette.hills[0];
+    ctx.beginPath(); ctx.ellipse(x, baseY, w / 2, h, 0, Math.PI, 0); ctx.fill();
+    ctx.fillStyle = palette.hills[1];
+    ctx.beginPath(); ctx.ellipse(x - w * .08, baseY, w * .34, h * .72, 0, Math.PI, 0); ctx.fill();
+  }
+
+  function cloud(x, y, scale) {
+    ctx.fillStyle = "#fcfcfc";
+    for (const [dx, dy, r] of [[0, 0, 13], [17, -7, 16], [37, 0, 13], [18, 4, 14]]) disc(x + dx * scale, y + dy * scale, r * scale, "#fcfcfc");
   }
 
   function backdrop(theme, palette, camera) {
-    ctx.fillStyle = gradients[theme];
+    ctx.fillStyle = palette.sky;
     ctx.fillRect(0, 0, width, height);
-    const sun = width * .78 - modulo(camera * .12, 210);
-    if (theme !== "caverns") {
-      disc(sun, 92, 83, "#fff3c414");
-      disc(sun, 92, 61, "#fff0c52b");
-      disc(sun, 92, 41, theme === "castle" ? "#ffd1a3bf" : "#d7f4cea8");
-      ctx.fillStyle = "#dff9ea35";
-      for (let i = 0; i < 6; i++) {
-        const x = modulo(i * 193 - camera * .26, width + 200) - 100;
-        ctx.beginPath();
-        ctx.ellipse(x, 68 + (i % 3) * 47, 54 + (i % 3) * 15, 2.5, -.11, 0, Math.PI * 2);
-        ctx.fill();
+    if (theme === "greenwood") {
+      for (let i = 0; i < 5; i++) cloud(modulo(i * 260 - camera * .2, width + 300) - 100, 50 + (i % 3) * 38, 1 + (i % 2) * .3);
+    }
+    const spacing = 420;
+    const shift = modulo(camera * .5, spacing);
+    for (let i = -1; i < width / spacing + 2; i++) {
+      const x = i * spacing - shift;
+      hill(x + 90, floor, 190, 70, palette);
+      hill(x + 330, floor, 120, 42, palette);
+    }
+    if (theme !== "greenwood") {
+      ctx.fillStyle = "#ffffff1a";
+      for (let i = 1; i < 24; i++) {
+        disc(modulo(i * 143 - camera * .22, width), 31 + (i * 43) % 212, i % 3 === 0 ? 1.8 : 1, "#ffffff2e");
       }
     }
-    ridge(palette.far, camera, .3, floor + 59, theme === "caverns" ? 212 : 152);
-    ridge(palette.near, camera, .53, floor + 87, theme === "caverns" ? 135 : 102);
+  }
 
-    const shift = modulo(camera * .58, 187);
-    for (let i = -187; i < width + 187; i += 187) {
-      const x = i - shift;
-      if (theme === "greenwood") {
-        polygon("#2b646c", [x + 25, height, x + 25, 265, x + 69, 234, x + 103, 253, x + 121, height]);
-        ctx.strokeStyle = "#98d6be61";
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(x + 69, 248); ctx.lineTo(x + 81, 259); ctx.lineTo(x + 87, 332);
-        ctx.stroke();
-      } else if (theme === "caverns") {
-        polygon("#a083c34c", [x + 12, 196, x + 36, 124, x + 59, 175, x + 46, 232]);
-        polygon("#c8d6f16e", [x + 36, 124, x + 43, 186, x + 22, 185]);
-      } else {
-        polygon("#55485e", [x + 16, height, x + 16, 188, x + 35, 177, x + 35, 154, x + 57, 154,
-          x + 57, 179, x + 75, 186, x + 75, height]);
-        ctx.fillStyle = "#ea927d87";
-        ctx.fillRect(x + 29, 197, 8, 24);
-        ctx.fillRect(x + 53, 197, 8, 24);
-      }
-    }
-    // These lights are scenery, not simulation objects.
-    for (let i = 1; i < 24; i++) {
-      const x = modulo(i * 143 - camera * .22, width);
-      const y = 31 + (i * 43) % 212;
-      disc(x, y, i % 3 === 0 ? 1.8 : 1, "#e4ffeb58");
-    }
+  function drawTile(name, x, y) {
+    const image = images[name][0];
+    if (image.naturalWidth) ctx.drawImage(image, x, y, unit + 0.5, unit + 0.5);
   }
 
   function platform(x, y, length, palette) {
     if (x + length < 0 || x > width) return;
-    polygon(palette.shade, [x, y + 3, x + length, y + 3, x + length - 9, y + 27,
-      x + length - 29, y + 40, x + 24, y + 40, x + 8, y + 28]);
-    polygon(palette.rock, [x, y, x + length, y, x + length - 4, y + 16,
-      x + length - 19, y + 25, x + 17, y + 25, x + 5, y + 18]);
     const begin = Math.max(0, Math.floor(-x / unit));
-    const end = Math.min(Math.floor(length / unit), Math.ceil((width - x) / unit));
-    ctx.strokeStyle = palette.shade;
-    ctx.lineWidth = 2;
+    const end = Math.min(Math.ceil(length / unit), Math.ceil((width - x) / unit));
+    const rows = Math.max(1, Math.min(2, Math.ceil((height - y) / unit)));
     for (let i = begin; i < end; i++) {
-      const left = x + i * unit;
-      ctx.beginPath();
-      ctx.moveTo(left + 6, y + 8); ctx.lineTo(left + 13, y + 16); ctx.lineTo(left + 23, y + 16);
-      ctx.stroke();
-    }
-    ctx.fillStyle = palette.rim;
-    ctx.fillRect(x, y, length, 3);
-    if (length > 40) {
-      ctx.fillStyle = "#e4ffed90";
-      ctx.fillRect(x + 10, y + 1, length - 20, 1);
+      for (let row = 0; row < rows; row++) drawTile(palette.ground, Math.floor(x + i * unit), Math.floor(y + row * unit));
     }
   }
 
-  function sprite(frame, x, y, size, flip = false) {
-    if (x < -size || x > width + size) return;
-    if (!atlas.naturalWidth) {
-      disc(x, y - size * .35, size * .17, "#78dec8");
+  function sprite(name, frame, x, y, scale, flip = false) {
+    if (x < -120 || x > width + 120) return;
+    const image = images[name][frame % images[name].length];
+    if (!image.naturalWidth) {
+      disc(x, y - 14, 6, "#fc9838");
       return;
     }
+    const w = image.naturalWidth * scale;
+    const h = image.naturalHeight * scale;
     ctx.save();
-    ctx.translate(x, y);
+    ctx.translate(Math.round(x), Math.round(y));
     if (flip) ctx.scale(-1, 1);
-    ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(atlas, frame * cell, 0, cell, cell, -size / 2, -size, size, size);
+    ctx.drawImage(image, -w / 2, -h, w, h);
     ctx.restore();
   }
 
@@ -200,25 +165,36 @@ export function raceView(canvas) {
       const [left, right, y] = bounds.subarray(i, i + 3);
       platform(xAt(left - .5), yAt(y), (right - left + 1) * unit, palette);
     }
-    sprite(13, xAt(finish), yAt(bounds[bounds.length - 1]), 64);
+    ctx.imageSmoothingEnabled = false;
+    sprite("goal_pole", 0, xAt(finish), yAt(bounds[bounds.length - 1]), 1);
     const objects = game.objects();
     for (let i = 0; i < objects.length; i += 5) {
       const [, kind, x, y, active] = objects.subarray(i, i + 5);
-      let frame = kind + 4;
-      if (kind === 1 && tick % 4 >= 2) frame = 16;
-      else if (kind === 2 && tick % 2) frame = 15;
-      else if (kind === 4 && active) frame = 14;
-      else if (kind === 9) frame = 13;
+      const flap = Math.floor(tick / 6);
       ctx.globalAlpha = (kind === 8 && active) || (kind === 9 && !active) ? .47 : 1;
-      sprite(frame, xAt(x), yAt(y), kind === 4 ? 76 : kind === 9 ? 48 : 46);
+      const at = (name, frame = 0, scale = body) => sprite(name, frame, xAt(x), yAt(y), scale);
+      if (kind === 1) at("goomba", flap);
+      else if (kind === 2) at("paratroopa", flap);
+      else if (kind === 3) at("spiny", flap);
+      else if (kind === 4) {
+        // Armored phases are greyed out; a bright Bowser is the stompable one.
+        if (!active) ctx.filter = "grayscale(1) brightness(.6)";
+        at("bowser");
+        ctx.filter = "none";
+      } else if (kind === 5) at("coin", flap);
+      else if (kind === 6) at("mushroom");
+      else if (kind === 7) at("qblock", flap);
+      else if (kind === 8) at("hard_block");
+      else if (kind === 9) at("goal_pole", 0, .6);
       ctx.globalAlpha = 1;
     }
     if (grounded) {
-      ctx.fillStyle = "#192e456c";
-      ctx.beginPath(); ctx.ellipse(xAt(playerX) + 2, yAt(playerY) + 1, 17, 3, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#0000004d";
+      ctx.beginPath(); ctx.ellipse(xAt(playerX) + 2, yAt(playerY) + 1, 14, 3, 0, 0, Math.PI * 2); ctx.fill();
     }
-    const runner = !grounded ? (vy > 0 ? 3 : 4) : vx ? 1 + (tick % 2) : 0;
-    sprite(runner, xAt(playerX), yAt(playerY), 66, vx < 0);
+    if (!grounded) sprite("mario_jump", 0, xAt(playerX), yAt(playerY), body, vx < 0);
+    else if (vx) sprite("mario_walk", Math.floor(tick / 3), xAt(playerX), yAt(playerY), body, vx < 0);
+    else sprite("mario_idle", 0, xAt(playerX), yAt(playerY), body, vx < 0);
     if (overlay) decisionOverlay(xAt, yAt, playerX, playerY, vx, vy, target, trail, source, label);
   };
 }
